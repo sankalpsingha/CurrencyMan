@@ -139,55 +139,175 @@ function handleTextSelection() {
 
 // Parse currency from text
 function parseCurrencyFromText(text) {
+  // Skip URLs and programming contexts
+  if (text.includes('://') || text.includes('=') || text.includes('function') || text.includes('const ')) {
+    return null;
+  }
+  
+  // Skip standalone numbers without currency indicators
+  if (/^\s*-?[\d,]+(\.\d+)?\s*$/.test(text)) {
+    return null;
+  }
+  
+  // Skip time formats
+  if (/\d+:\d+\s*(am|pm|AM|PM)?/.test(text)) {
+    return null;
+  }
+  
+  // Pre-validate: Does the text contain any known currency symbol or code AND a number?
+  // Only proceed if there's a clear currency indicator and a numeric value present.
+  const containsCurrencySymbol = SYMBOLS.some(symbol => text.includes(symbol));
+  const containsCurrencyCode = CURRENCY_CODES.some(code => 
+    new RegExp(`\\b${code}\\b`, 'i').test(text) // Check for whole word code
+  );
+  const containsNumber = /[\d]/.test(text); // Check if text contains any digit
+
+  // If the text doesn't contain both a currency indicator AND a number, return null
+  if (!containsNumber || (!containsCurrencySymbol && !containsCurrencyCode)) {
+    return null;
+  }
+  
   // Try to match currency code or symbol followed by number
   // e.g., $10, EUR 100, etc.
-  let match = text.match(new RegExp(`(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})\\s*(-?[\\d,]+(\\.[\\d]+)?)`, 'i'));
+  // Ensure the number part is captured correctly, handling potential negative signs
+  let match = text.match(new RegExp(`(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*(-?[\\d,]+(?:\\.\\d+)?)`, 'i'));
   
   if (match) {
+    const value = normalizeAndParseFloat(match[2]);
+    if (isNaN(value)) return null; // Skip if parsing failed
+    const currencyInput1 = match[1];
     return {
-      currencyCode: getCurrencyCode(match[1]),
-      value: parseFloat(match[2].replace(/,/g, ''))
+      currencyCode: getCurrencyCode(currencyInput1),
+      value: value
     };
   }
   
   // Try to match number followed by currency code or symbol
   // e.g., 10$, 100 EUR, etc.
-  match = text.match(new RegExp(`(-?[\\d,]+(\\.[\\d]+)?)\\s*(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})`, 'i'));
+  // Ensure the number part is captured correctly, handling potential negative signs
+  match = text.match(new RegExp(`(-?[\\d,]+(?:\\.\\d+)?)\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)`, 'i'));
   
   if (match) {
+    const value = normalizeAndParseFloat(match[1]);
+    if (isNaN(value)) return null; // Skip if parsing failed
+    const currencyInput2 = match[2];
+   
     return {
-      currencyCode: getCurrencyCode(match[3]),
-      value: parseFloat(match[1].replace(/,/g, ''))
+      currencyCode: getCurrencyCode(currencyInput2), // Corrected index from 3 to 2
+      value: value
     };
   }
   
-  // Try to match parentheses for negative values
+  // Try to match parentheses for negative values (accounting style)
   // e.g., ($10.99), (€10.99), etc.
-  match = text.match(new RegExp(`\\(\\s*(${SYMBOLS.map(s => '\\' + s).join('|')})\\s*([\\d,]+(\\.[\\d]+)?)\\s*\\)`, 'i'));
+  match = text.match(new RegExp(`\\(\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*([\\d,]+(?:\\.\\d+)?)\\s*\\)`, 'i'));
   
   if (match) {
+    const value = normalizeAndParseFloat(match[2]);
+    if (isNaN(value)) return null; // Skip if parsing failed
+    const currencyInput3 = match[1];
+   
     return {
-      currencyCode: getCurrencyCode(match[1]),
-      value: -parseFloat(match[2].replace(/,/g, '')) // Negative value
+      currencyCode: getCurrencyCode(currencyInput3),
+      value: -value // Negative value
     };
   }
   
   // Try to match parentheses for negative with currency after
   // e.g., (10.99$), (10.99 EUR), etc.
-  match = text.match(new RegExp(`\\(\\s*([\\d,]+(\\.[\\d]+)?)\\s*(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})\\s*\\)`, 'i'));
+  match = text.match(new RegExp(`\\(\\s*([\\d,]+(?:\\.\\d+)?)\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*\\)`, 'i'));
   
   if (match) {
+    const value = normalizeAndParseFloat(match[1]);
+    if (isNaN(value)) return null; // Skip if parsing failed
+    const currencyInput4 = match[2];
     return {
-      currencyCode: getCurrencyCode(match[3]),
-      value: -parseFloat(match[1].replace(/,/g, '')) // Negative value
+      currencyCode: getCurrencyCode(currencyInput4), // Corrected index from 3 to 2
+      value: -value // Negative value
     };
   }
   
   return null;
 }
 
+// Normalize number string before parsing to handle different decimal/thousands separators
+function normalizeAndParseFloat(numberString) {
+  // Remove leading/trailing whitespace
+  numberString = numberString.trim();
+
+  // Check if the string contains both '.' and ','
+  const hasPeriod = numberString.includes('.');
+  const hasComma = numberString.includes(',');
+
+  let normalizedString;
+
+  if (hasPeriod && hasComma) {
+    // Ambiguous case: Assume the last separator is the decimal one
+    const lastPeriodIndex = numberString.lastIndexOf('.');
+    const lastCommaIndex = numberString.lastIndexOf(',');
+
+    if (lastCommaIndex > lastPeriodIndex) {
+      // Comma is likely decimal (e.g., 1.234,56) -> remove periods, replace comma with period
+      normalizedString = numberString.replace(/\./g, '').replace(',', '.');
+    } else {
+      // Period is likely decimal (e.g., 1,234.56) -> remove commas
+      normalizedString = numberString.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    // Only comma present. Check if multiple commas exist.
+    const commaCount = (numberString.match(/,/g) || []).length;
+    if (commaCount > 1 && numberString.lastIndexOf(',') < numberString.length - 3) {
+        // Multiple commas, and the last one is NOT near the end (likely thousands separators, e.g., 1,234,567) -> remove commas
+        normalizedString = numberString.replace(/,/g, '');
+    } else {
+        // Single comma, or multiple commas with the last one acting as decimal (e.g., 1,234.56 or 76,95) -> remove thousands (.), replace decimal (,)
+        normalizedString = numberString.replace(/\./g, '').replace(',', '.');
+    }
+  } else if (hasPeriod) {
+     // Only period present. Check if multiple periods exist.
+     const periodCount = (numberString.match(/\./g) || []).length;
+     if (periodCount > 1 && numberString.lastIndexOf('.') < numberString.length - 3) {
+        // Multiple periods, and the last one is NOT near the end (likely thousands separators, e.g., 1.234.567) -> remove periods
+         normalizedString = numberString.replace(/\./g, '');
+     } else if (periodCount > 1) {
+        // Multiple periods with the last one as decimal (e.g. 1.234.56) -> remove all but last period
+        const lastPeriodIndex = numberString.lastIndexOf('.');
+        normalizedString = numberString.substring(0, lastPeriodIndex).replace(/\./g, '') + '.' + numberString.substring(lastPeriodIndex + 1);
+     }
+      else {
+        // Single period, treat as decimal -> standard format, remove potential commas
+        normalizedString = numberString.replace(/,/g, '');
+     }
+  } else {
+    // No separator, standard format (e.g., 1234) -> remove potential commas
+    normalizedString = numberString.replace(/,/g, '');
+  }
+
+  // Remove any remaining non-numeric characters except the decimal point and potential negative sign at the beginning
+  // Allow negative sign only at the start
+  normalizedString = normalizedString.replace(/(?!^)-/g, ''); // Remove '-' not at the start
+  normalizedString = normalizedString.replace(/[^\d.-]/g, ''); // Remove other non-numeric chars
+
+
+  // Final check for validity before parsing
+  const parsedValue = parseFloat(normalizedString);
+  if (isNaN(parsedValue)) {
+      console.warn(`Could not parse normalized number: "${normalizedString}" (original: "${numberString}")`);
+      return NaN; // Return NaN if parsing still fails
+  }
+
+  return parsedValue;
+}
+
+
 // Get currency code from symbol or code
 function getCurrencyCode(text) {
+  // More robust check for invalid input (null, undefined, or not a string)
+  if (text == null || typeof text !== 'string') { 
+    console.warn('getCurrencyCode received invalid input:', text);
+    return 'USD'; // Default to USD if input is invalid
+  }
+  
   text = text.trim().toUpperCase();
   
   // If it's already a currency code
@@ -200,7 +320,6 @@ function getCurrencyCode(text) {
     if (text === symbol) {
       // Check if we have a domain-specific mapping for this symbol
       if (text === '$' && domainMappings[currentDomain]) {
-        console.log(`Using domain-specific currency for ${currentDomain}: ${domainMappings[currentDomain]}`);
         return domainMappings[currentDomain];
       }
       return code;
