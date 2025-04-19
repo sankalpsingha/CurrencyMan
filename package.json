@@ -1,6 +1,6 @@
 {
   "name": "currencyman",
-  "version": "1.0.0",
+  "version": "1.3",
   "description": "CurrencyMan is a Chrome extension that allows you to convert currency values on webpages to your preferred local currency. Simply select any text containing a currency value, and a popup will show the converted amount.",
   "main": "src/background/background.js",
   "scripts": {
