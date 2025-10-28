@@ -36,6 +36,13 @@ module.exports = {
           to: '.' 
         },
         { 
+          from: 'src/popup/popup.css', 
+          to: '.',
+          transform(content) {
+            return content.toString().replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/\s+/g, ' ').trim();
+          },
+        },
+        { 
           from: 'src/styles/styles.css', 
           to: 'styles.css'
         },
