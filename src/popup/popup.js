@@ -56,20 +56,15 @@ function updateDomainMappingsUI() {
     // Domain cell
     const domainCell = document.createElement('td');
     domainCell.textContent = domain;
-    domainCell.style.padding = '8px 4px';
-    domainCell.style.borderBottom = '1px solid #eee';
     row.appendChild(domainCell);
     
     // Currency cell
     const currencyCell = document.createElement('td');
     currencyCell.textContent = currency;
-    currencyCell.style.padding = '8px 4px';
-    currencyCell.style.borderBottom = '1px solid #eee';
     row.appendChild(currencyCell);
     
     // Delete button cell
     const actionCell = document.createElement('td');
-    actionCell.style.textAlign = 'center';
     
     const deleteButton = document.createElement('button');
     deleteButton.textContent = '×';
@@ -134,10 +129,6 @@ function showStatus(message, type) {
   statusDiv.textContent = message;
   statusDiv.className = `status ${type}`;
   statusDiv.style.display = 'block';
-  
-  // Position at the top
-  statusDiv.style.marginTop = '0';
-  statusDiv.style.marginBottom = '15px';
   
   // Hide message after 2 seconds
   setTimeout(function() {

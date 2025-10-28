@@ -93,8 +93,17 @@ button:active {
   transform: translateY(1px);
 }
 
+a {
+  color: var(--primary-dark);
+}
+
+a:hover {
+  color: var(--primary-color);
+}
+
 .status {
-  margin-top: 16px;
+  margin-top: 0;
+  margin-bottom: 16px;
   padding: 12px;
   border-radius: var(--border-radius);
   text-align: center;
@@ -154,6 +163,12 @@ button:active {
   color: var(--text-secondary);
 }
 
+.text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 15px;
+}
+
 /* Table styles */
 #domainMappingsTable {
   width: 100%;
@@ -170,6 +185,11 @@ button:active {
   font-weight: 500;
 }
 
+#domainMappingsTable th:last-child {
+  width: 40px;
+  text-align: center;
+}
+
 #domainMappingsTable td {
   padding: 8px 4px;
   border-bottom: 1px solid var(--border-color);
@@ -179,8 +199,22 @@ button:active {
   border-bottom: none;
 }
 
-#domainMappingsTable tr:hover {
+#domainMappingsTable tr:not(:first-child):hover {
   background-color: var(--primary-light);
+}
+
+#noMappingsRow td {
+  text-align: center;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+#saveButton {
+  margin-bottom: 16px;
+}
+
+#addDomainButton {
+  margin-bottom: 10px;
 }
 
 /* Delete button */
@@ -313,14 +347,13 @@ button:active {
 /* Logo and title */
 .logo-container {
   text-align: center;
-  margin-bottom: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
 .logo-container img {
-  width: 64px;
+  width: 80px;
   height: auto;
   margin-bottom: 8px;
   transition: var(--transition);

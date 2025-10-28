@@ -9,11 +9,10 @@
   <body>
     <div id="status" class="status"></div>
 
-    <div style="text-align: center; margin-bottom: 15px">
+    <div class="logo-container">
       <img
         src="icons/logo-main.png"
         alt="CurrencyMan Logo"
-        style="width: 80px; height: auto"
       />
       <h1>CurrencyMan Settings</h1>
     </div>
@@ -212,52 +211,23 @@
         </div>
       </div>
 
-      <button id="saveButton" style="margin-bottom: 15px">Save Settings</button>
+      <button id="saveButton">Save Settings</button>
 
       <div class="section">
         <h2 class="section-title">Domain-Specific Currency Settings</h2>
-        <p style="font-size: 13px; color: #666; margin-bottom: 15px">
+        <p class="text">
           Configure specific currencies for websites where the default detection
           might be incorrect. For example, set amazon.ca to use CAD instead of
           USD.
         </p>
 
-        <div
-          id="domainMappingsContainer"
-          style="margin-bottom: 15px; max-height: 150px; overflow-y: auto"
-        >
-          <table
-            id="domainMappingsTable"
-            style="width: 100%; border-collapse: collapse; font-size: 13px"
-          >
+        <div id="domainMappingsContainer">
+          <table id="domainMappingsTable">
             <thead>
               <tr>
-                <th
-                  style="
-                    text-align: left;
-                    padding: 8px 4px;
-                    border-bottom: 1px solid #ddd;
-                  "
-                >
-                  Domain
-                </th>
-                <th
-                  style="
-                    text-align: left;
-                    padding: 8px 4px;
-                    border-bottom: 1px solid #ddd;
-                  "
-                >
-                  Currency
-                </th>
-                <th
-                  style="
-                    width: 40px;
-                    text-align: center;
-                    padding: 8px 4px;
-                    border-bottom: 1px solid #ddd;
-                  "
-                >
+                <th>Domain</th>
+                <th>Currency</th>
+                <th>
                   Action
                 </th>
               </tr>
@@ -265,10 +235,7 @@
             <tbody id="domainMappingsList">
               <!-- Domain mappings will be populated here -->
               <tr id="noMappingsRow">
-                <td
-                  colspan="3"
-                  style="text-align: center; padding: 10px; color: #888"
-                >
+                <td colspan="3">
                   No domain mappings added yet
                 </td>
               </tr>
@@ -313,7 +280,7 @@
           </select>
         </div>
 
-        <button id="addDomainButton" style="margin-bottom: 10px">
+        <button id="addDomainButton">
           Add Domain Mapping
         </button>
       </div>
