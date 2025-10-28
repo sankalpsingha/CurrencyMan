@@ -464,3 +464,41 @@ a:hover {
   color: #4285f4;
   font-size: 16px;
 }
+
+/* Dark mode styles */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text-color: #f8f9fa;
+    --text-secondary: #c9cacc;
+    --background-color: #1b1c1e;
+    --card-background: #202124;
+    --border-color: #5f6368;
+  }
+
+  select,
+  input {
+    background-color: var(--background-color);
+  }
+
+  a {
+    color: var(--primary-color);
+  }
+
+  a:hover {
+    color: var(--primary-dark);
+  }
+
+  #domainMappingsTable tr:not(:first-child):hover {
+    background-color: var(--primary-dark);
+  }
+
+  .success {
+    background-color: var(--secondary-dark);
+    color: var(--secondary-light);
+  }
+
+  .error {
+    background-color: var(--error-color);
+    color: #fdede9;
+  }
+}
