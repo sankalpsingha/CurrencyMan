@@ -299,6 +299,22 @@ function normalizeAndParseFloat(numberString) {
   return parsedValue;
 }
 
+function getMappingDomain(domain) {
+    // Progressively remove the subdomain until a mapping is found
+    while (domain) {
+        if (domain in domainMappings) {
+            return domain;
+        }
+        const nextDot = domain.indexOf('.');
+        // Exit the loop if no more subdomains exist
+        if (nextDot === -1) {
+            break;
+        }
+        // Remove the subdomain
+        domain = domain.substring(nextDot + 1);
+    }
+    return null;
+}
 
 // Get currency code from symbol or code
 function getCurrencyCode(text) {
@@ -319,8 +335,9 @@ function getCurrencyCode(text) {
   for (const [code, symbol] of Object.entries(CURRENCY_SYMBOLS)) {
     if (text === symbol) {
       // Check if we have a domain-specific mapping for this symbol
-      if (text === '$' && domainMappings[currentDomain]) {
-        return domainMappings[currentDomain];
+      let mappingDomain;
+      if (text === '$' && (mappingDomain = getMappingDomain(currentDomain))) {
+        return domainMappings[mappingDomain];
       }
       return code;
     }
@@ -400,9 +417,10 @@ function showConversionPopup(fromCurrency, amount, selection) {
         popup.textContent = '';
         
         // Check if we're using a domain-specific mapping for this domain
-        if (domainMappings[currentDomain] && fromCurrency === domainMappings[currentDomain]) {
+        const mappingDomain = getMappingDomain(currentDomain);
+        if (mappingDomain && fromCurrency === domainMappings[mappingDomain]) {
           const mappingBadge = document.createElement('div');
-          mappingBadge.textContent = `Using ${fromCurrency} for ${currentDomain}`;
+          mappingBadge.textContent = `Using ${fromCurrency} for ${mappingDomain}`;
           mappingBadge.style.fontSize = '10px';
           mappingBadge.style.color = '#8aff8a';
           mappingBadge.style.marginBottom = '5px';
