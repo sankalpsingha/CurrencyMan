@@ -10,10 +10,10 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
   max-width: 300px;
   word-wrap: break-word;
-  animation: fadeIn 0.2s ease-in-out;
+  animation: currencyman-fade-in 0.2s ease-in-out;
 }
 
-@keyframes fadeIn {
+@keyframes currencyman-fade-in {
   from {
     opacity: 0;
     transform: translateY(5px);
