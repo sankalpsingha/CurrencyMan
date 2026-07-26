@@ -92,9 +92,11 @@
     <ul>
       <li>
         <strong>Currency API:</strong> We use a free currency conversion API
-        (https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api) to fetch
-        exchange rates. When you select text containing a currency value, a
-        request is made to this API. No personal information is included in
+        (https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api, with
+        https://latest.currency-api.pages.dev as a fallback) to fetch exchange
+        rates. A request is made only when a rate is not already cached, and it
+        contains nothing but the currency code being looked up. The text you
+        select is never transmitted, and no personal information is included in
         these requests.
       </li>
     </ul>

@@ -1,59 +1,44 @@
 const path = require('path');
-const CopyPlugin = require('copy-webpack-plugin');
 const { CleanWebpackPlugin } = require('clean-webpack-plugin');
-const fs = require('fs');
 
-module.exports = {
-  mode: 'development',
-  entry: {
-    content: './src/content/content.js',
-    background: './src/background/background.js',
-    popup: './src/popup/popup.js'
-  },
-  output: {
-    path: path.resolve(__dirname, 'dist-dev'),
-    filename: '[name].js'
-  },
-  devtool: 'source-map',
-  optimization: {
-    minimize: false
-  },
-  plugins: [
-    new CleanWebpackPlugin(),
-    new CopyPlugin({
-      patterns: [
-        { 
-          from: 'src/manifests/common.json',
-          to: 'manifest.json',
-          transform(content) {
-            const commonManifest = JSON.parse(content.toString());
-            const chromeManifest = JSON.parse(fs.readFileSync('src/manifests/chrome.json', 'utf8'));
-            return JSON.stringify({ ...commonManifest, ...chromeManifest }, null, 2);
-          }
-        },
-        { 
-          from: 'src/popup/popup.html', 
-          to: '.' 
-        },
-        { 
-          from: 'src/popup/popup.css', 
-          to: '.',
-          transform(content) {
-            return content.toString().replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/\s+/g, ' ').trim();
-          },
-        },
-        { 
-          from: 'src/styles/styles.css', 
-          to: 'styles.css'
-        },
-        { 
-          from: 'assets/icons', 
-          to: 'icons',
-          globOptions: {
-            ignore: ['**/README.txt', '**/.DS_Store'],
-          },
-        },
-      ],
-    }),
-  ],
-};
+const {
+  ENTRY,
+  browserTargets,
+  copyPlugin,
+  cssSourceRule,
+  definePlugin,
+  verifyAssetReferencesPlugin
+} = require('./webpack.shared');
+
+// Unminified builds with source maps, for loading unpacked during development.
+// Store packages come from webpack.multi.config.js.
+//
+// Each browser gets its own directory: a Chrome build declares
+// `background.service_worker`, which Firefox MV3 does not support, so the two
+// are not interchangeable.
+function targetConfig(browser) {
+  return {
+    mode: 'development',
+    entry: ENTRY,
+    output: {
+      path: path.resolve(__dirname, `dist-dev-${browser}`),
+      filename: '[name].js'
+    },
+    // Not an eval-based variant: the MV3 content security policy blocks those.
+    devtool: 'source-map',
+    module: {
+      rules: [cssSourceRule({ minify: false })]
+    },
+    optimization: {
+      minimize: false
+    },
+    plugins: [
+      new CleanWebpackPlugin(),
+      definePlugin({ dev: true }),
+      copyPlugin(browser, { minify: false, dev: true }),
+      verifyAssetReferencesPlugin()
+    ]
+  };
+}
+
+module.exports = browserTargets(targetConfig, 'development');

@@ -1,30 +1,22 @@
 # CurrencyMan Documentation
 
-This directory contains documentation for the CurrencyMan Chrome extension.
+Documentation for the CurrencyMan browser extension (Chrome and Firefox).
 
-## Documentation Files
+## Contents
 
-### 1. Technical Documentation
+- **[dev.md](dev.md)** — Architecture, module layout, data flow, build system
+  and testing. Start here.
+- **[TESTING.md](TESTING.md)** — Loading a development build in each browser,
+  debugging, and using the manual test pages.
+- **[FIREFOX.md](FIREFOX.md)** — Firefox-specific build, installation and
+  add-on submission notes.
+- **[privacy-policy.html](privacy-policy.html)** — Privacy policy published
+  alongside the store listings.
 
-- **dev.md**: Technical documentation for developers, including architecture, component details, and implementation notes
-- **BUILD.md**: Instructions for building and packaging the extension
-
-### 2. User Documentation
-
-- **privacy-policy.html**: Privacy policy for the extension
-- **STORE_SUBMISSION.md**: Information for Chrome Web Store submission
-
-## Using the Documentation
-
-- **For Developers**: Start with `dev.md` to understand the extension's architecture and implementation details
-- **For Building**: Follow the instructions in `BUILD.md` to build and package the extension
-- **For Store Submission**: Use `STORE_SUBMISSION.md` when preparing to publish the extension
+Build and release commands live in the [root README](../README.md).
 
 ## Updating Documentation
 
-When making changes to the extension:
-
-1. Update the relevant documentation files to reflect the changes
-2. Keep the documentation in sync with the code
-3. Use clear and concise language
-4. Include examples and code snippets where appropriate
+When changing the extension, update the affected document in the same commit.
+Prefer linking to a single source of truth over repeating commands: build and
+test commands belong in the root README, and everything else should point there.

@@ -1,4 +1,7 @@
 node_modules
 dist
-.DS_Store
 dist-*
+coverage
+*.log
+.env
+.DS_Store

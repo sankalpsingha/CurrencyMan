@@ -1,0 +1,285 @@
+/*
+ * CurrencyMan design tokens — the single source of colour, space, type and
+ * motion for every surface.
+ *
+ * The selector is `:root, :host` so that one file can serve both worlds:
+ *
+ *   - Extension pages link this file, where `:root` matches the document and
+ *     `:host` matches nothing.
+ *   - The content script imports this same file as a *string* and adopts it
+ *     into a shadow root, where `:host` matches the card's host element and
+ *     `:root` matches nothing.
+ *
+ * That is what keeps the injected card and the toolbar popup on identical
+ * values without duplicating a single hex code — and nothing leaks into host
+ * pages, because the string is only ever adopted into a shadow root, never
+ * injected into the page.
+ *
+ * The file is in two layers:
+ *
+ *   1. A palette. Every colour value in the extension appears exactly once,
+ *      as a `--cm-light-*` / `--cm-dark-*` pair.
+ *   2. Semantic tokens, mapped onto one layer or the other. The mapping is
+ *      repeated in three blocks — OS default, forced dark, forced light — and
+ *      `test/unit/tokens.test.mjs` asserts all three cover the same keys,
+ *      because a token left out of one block would silently stick to the
+ *      wrong scheme.
+ *
+ * No raw hex belongs in any other stylesheet. The pre-refactor popup.css
+ * defined colours in two places, and the second set was invisible to the
+ * dark-mode media query — which is why its help panel was unreadable in dark.
+ *
+ * Contrast ratios in the comments are computed against the surface each token
+ * is used on, not estimated.
+ */
+
+:root,
+:host {
+  color-scheme: light dark;
+
+  /* --- Palette: light ------------------------------------------------- */
+
+  --cm-light-bg: #f4f7f4;
+  --cm-light-surface: #ffffff;
+  --cm-light-surface-2: #edf2ee;
+  --cm-light-surface-3: #e2eae5;
+
+  /* Decorative hairlines only. Never the sole cue for an interactive edge. */
+  --cm-light-border: #d8e1da;
+  /* Interactive control outlines — 3.37:1 on --cm-light-surface. */
+  --cm-light-border-strong: #7c9184;
+
+  --cm-light-text: #0f1a14;        /* 18.4:1 */
+  --cm-light-text-muted: #4c5c54;  /*  7.1:1 */
+  --cm-light-text-subtle: #66776d; /*  5.1:1 */
+
+  --cm-light-accent: #1f7a4d;      /*  5.3:1 on white, and white on it is 5.3:1 */
+  --cm-light-accent-hover: #17633e;
+  --cm-light-accent-quiet: #eaf5ee;
+  --cm-light-on-accent: #ffffff;
+  --cm-light-focus: #0f5c39;       /*  8.0:1 */
+
+  --cm-light-warn: #8a5209;        /* stale rates */
+  --cm-light-warn-quiet: #fdf3e3;
+  --cm-light-danger: #a3241d;
+  --cm-light-danger-quiet: #fdecea;
+
+  --cm-light-shadow-1: 0 1px 2px rgba(7, 37, 24, 0.08), 0 1px 3px rgba(7, 37, 24, 0.06);
+  --cm-light-shadow-2: 0 4px 12px rgba(7, 37, 24, 0.12), 0 2px 4px rgba(7, 37, 24, 0.08);
+  --cm-light-shadow-3: 0 12px 32px rgba(7, 37, 24, 0.16), 0 4px 8px rgba(7, 37, 24, 0.1);
+
+  /* --- Palette: dark --------------------------------------------------- */
+
+  --cm-dark-bg: #0e1512;
+  --cm-dark-surface: #16201b;
+  --cm-dark-surface-2: #1e2c25;
+  --cm-dark-surface-3: #26362e;
+
+  --cm-dark-border: #2c3d34;
+  --cm-dark-border-strong: #5a6f62; /* 3.09:1 on --cm-dark-surface */
+
+  --cm-dark-text: #e8f0ea;         /* 14.8:1 */
+  --cm-dark-text-muted: #a3b5aa;   /*  7.4:1 */
+  --cm-dark-text-subtle: #86998e;  /*  5.0:1 */
+
+  /* The accent inverts: bright green with dark text on it, rather than a
+     dark green that would vanish against the surface. */
+  --cm-dark-accent: #4fc98a;       /*  8.4:1 */
+  --cm-dark-accent-hover: #6fdaa2;
+  --cm-dark-accent-quiet: #14291f;
+  --cm-dark-on-accent: #05130c;
+  --cm-dark-focus: #7fe3ac;
+
+  --cm-dark-warn: #e0a94b;
+  --cm-dark-warn-quiet: #2a2114;
+  --cm-dark-danger: #f2857c;
+  --cm-dark-danger-quiet: #2b1614;
+
+  --cm-dark-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --cm-dark-shadow-2: 0 6px 18px rgba(0, 0, 0, 0.55);
+  --cm-dark-shadow-3: 0 14px 36px rgba(0, 0, 0, 0.62);
+
+  /* --- Semantic tokens: light by default ------------------------------- */
+
+  --cm-bg: var(--cm-light-bg);
+  --cm-surface: var(--cm-light-surface);
+  --cm-surface-2: var(--cm-light-surface-2);
+  --cm-surface-3: var(--cm-light-surface-3);
+  --cm-border: var(--cm-light-border);
+  --cm-border-strong: var(--cm-light-border-strong);
+  --cm-text: var(--cm-light-text);
+  --cm-text-muted: var(--cm-light-text-muted);
+  --cm-text-subtle: var(--cm-light-text-subtle);
+  --cm-accent: var(--cm-light-accent);
+  --cm-accent-hover: var(--cm-light-accent-hover);
+  --cm-accent-quiet: var(--cm-light-accent-quiet);
+  --cm-on-accent: var(--cm-light-on-accent);
+  --cm-focus: var(--cm-light-focus);
+  --cm-warn: var(--cm-light-warn);
+  --cm-warn-quiet: var(--cm-light-warn-quiet);
+  --cm-danger: var(--cm-light-danger);
+  --cm-danger-quiet: var(--cm-light-danger-quiet);
+  --cm-shadow-1: var(--cm-light-shadow-1);
+  --cm-shadow-2: var(--cm-light-shadow-2);
+  --cm-shadow-3: var(--cm-light-shadow-3);
+
+  /* --- Layout ----------------------------------------------------------- */
+
+  /* One height for every interactive control, so a row of them lines up
+     without anyone measuring anything. */
+  --cm-control-h: 38px;
+  /* Comfortable reading measure, shared by prose, notices and empty states. */
+  --cm-measure: 62ch;
+
+  /* Space, on a 4px base. */
+  --cm-space-1: 2px;
+  --cm-space-2: 4px;
+  --cm-space-3: 6px;
+  --cm-space-4: 8px;
+  --cm-space-5: 12px;
+  --cm-space-6: 16px;
+  --cm-space-7: 20px;
+  --cm-space-8: 24px;
+  --cm-space-9: 32px;
+  --cm-space-10: 40px;
+
+  /* Type */
+  --cm-font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell,
+    "Helvetica Neue", Arial, sans-serif;
+  --cm-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --cm-fs-1: 11px;
+  --cm-fs-2: 12px;
+  --cm-fs-3: 13px;
+  --cm-fs-4: 14px;
+  --cm-fs-5: 16px;
+  --cm-fs-6: 20px;
+  --cm-fs-7: 28px;
+  --cm-fs-8: 36px;
+  --cm-lh-tight: 1.2;
+  --cm-lh: 1.45;
+  --cm-fw-regular: 400;
+  --cm-fw-medium: 500;
+  --cm-fw-bold: 650;
+
+  --cm-radius-sm: 6px;
+  --cm-radius-md: 10px;
+  --cm-radius-lg: 14px;
+  --cm-radius-full: 999px;
+
+  --cm-dur-fast: 120ms;
+  --cm-dur: 180ms;
+  --cm-dur-slow: 280ms;
+  --cm-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * The OS default.
+ *
+ * MV3 forbids inline scripts, so JS cannot set a theme before first paint.
+ * This media query therefore has to stay, or a dark-mode user gets a white
+ * flash on every page load — which is why the mappings below are repeated
+ * rather than resolved once in JavaScript.
+ */
+@media (prefers-color-scheme: dark) {
+  :root,
+  :host {
+    --cm-bg: var(--cm-dark-bg);
+    --cm-surface: var(--cm-dark-surface);
+    --cm-surface-2: var(--cm-dark-surface-2);
+    --cm-surface-3: var(--cm-dark-surface-3);
+    --cm-border: var(--cm-dark-border);
+    --cm-border-strong: var(--cm-dark-border-strong);
+    --cm-text: var(--cm-dark-text);
+    --cm-text-muted: var(--cm-dark-text-muted);
+    --cm-text-subtle: var(--cm-dark-text-subtle);
+    --cm-accent: var(--cm-dark-accent);
+    --cm-accent-hover: var(--cm-dark-accent-hover);
+    --cm-accent-quiet: var(--cm-dark-accent-quiet);
+    --cm-on-accent: var(--cm-dark-on-accent);
+    --cm-focus: var(--cm-dark-focus);
+    --cm-warn: var(--cm-dark-warn);
+    --cm-warn-quiet: var(--cm-dark-warn-quiet);
+    --cm-danger: var(--cm-dark-danger);
+    --cm-danger-quiet: var(--cm-dark-danger-quiet);
+    --cm-shadow-1: var(--cm-dark-shadow-1);
+    --cm-shadow-2: var(--cm-dark-shadow-2);
+    --cm-shadow-3: var(--cm-dark-shadow-3);
+  }
+}
+
+/*
+ * Forced themes, written by src/ui/theme-apply.js.
+ *
+ * A bare attribute selector, not `:host([data-theme])`, so one rule serves
+ * both worlds: the attribute goes on <html> for the extension pages, and on
+ * `.cm-card` *inside* the shadow root for the injected card — never on the
+ * shadow host, which deliberately carries nothing a hostile page could target.
+ *
+ * `color-scheme` is set here too, so the card's native <select> renders in the
+ * matching scheme rather than the OS one.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --cm-bg: var(--cm-dark-bg);
+  --cm-surface: var(--cm-dark-surface);
+  --cm-surface-2: var(--cm-dark-surface-2);
+  --cm-surface-3: var(--cm-dark-surface-3);
+  --cm-border: var(--cm-dark-border);
+  --cm-border-strong: var(--cm-dark-border-strong);
+  --cm-text: var(--cm-dark-text);
+  --cm-text-muted: var(--cm-dark-text-muted);
+  --cm-text-subtle: var(--cm-dark-text-subtle);
+  --cm-accent: var(--cm-dark-accent);
+  --cm-accent-hover: var(--cm-dark-accent-hover);
+  --cm-accent-quiet: var(--cm-dark-accent-quiet);
+  --cm-on-accent: var(--cm-dark-on-accent);
+  --cm-focus: var(--cm-dark-focus);
+  --cm-warn: var(--cm-dark-warn);
+  --cm-warn-quiet: var(--cm-dark-warn-quiet);
+  --cm-danger: var(--cm-dark-danger);
+  --cm-danger-quiet: var(--cm-dark-danger-quiet);
+  --cm-shadow-1: var(--cm-dark-shadow-1);
+  --cm-shadow-2: var(--cm-dark-shadow-2);
+  --cm-shadow-3: var(--cm-dark-shadow-3);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --cm-bg: var(--cm-light-bg);
+  --cm-surface: var(--cm-light-surface);
+  --cm-surface-2: var(--cm-light-surface-2);
+  --cm-surface-3: var(--cm-light-surface-3);
+  --cm-border: var(--cm-light-border);
+  --cm-border-strong: var(--cm-light-border-strong);
+  --cm-text: var(--cm-light-text);
+  --cm-text-muted: var(--cm-light-text-muted);
+  --cm-text-subtle: var(--cm-light-text-subtle);
+  --cm-accent: var(--cm-light-accent);
+  --cm-accent-hover: var(--cm-light-accent-hover);
+  --cm-accent-quiet: var(--cm-light-accent-quiet);
+  --cm-on-accent: var(--cm-light-on-accent);
+  --cm-focus: var(--cm-light-focus);
+  --cm-warn: var(--cm-light-warn);
+  --cm-warn-quiet: var(--cm-light-warn-quiet);
+  --cm-danger: var(--cm-light-danger);
+  --cm-danger-quiet: var(--cm-light-danger-quiet);
+  --cm-shadow-1: var(--cm-light-shadow-1);
+  --cm-shadow-2: var(--cm-light-shadow-2);
+  --cm-shadow-3: var(--cm-light-shadow-3);
+}
+
+/*
+ * Zeroing the duration tokens covers everything that animates through them.
+ * base.css adds a blanket override for the handful of properties that cannot
+ * be token-driven.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :host {
+    --cm-dur-fast: 0ms;
+    --cm-dur: 0ms;
+    --cm-dur-slow: 0ms;
+  }
+}

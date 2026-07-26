@@ -1,504 +1,201 @@
-:root {
-  --primary-color: #4285f4;
-  --primary-dark: #3367d6;
-  --primary-light: #e8f0fe;
-  --secondary-color: #34a853;
-  --secondary-dark: #2e7d32;
-  --secondary-light: #e6f4ea;
-  --text-color: #202124;
-  --text-secondary: #5f6368;
-  --background-color: #f8f9fa;
-  --card-background: #ffffff;
-  --border-color: #dadce0;
-  --error-color: #ea4335;
-  --success-color: #34a853;
-  --warning-color: #fbbc04;
-  --border-radius: 8px;
-  --shadow: 0 1px 3px rgba(60, 64, 67, 0.12),
-    0 1px 2px rgba(60, 64, 67, 0.24);
-  --shadow-hover: 0 4px 8px rgba(60, 64, 67, 0.2),
-    0 2px 4px rgba(60, 64, 67, 0.15);
-  --transition: all 0.2s ease-in-out;
-}
+/*
+ * Toolbar popup — a converter first, a settings screen second.
+ *
+ * Chrome caps popup height at 600px, so the layout has to stay under that with
+ * both conditional banners visible. Colours come from ui/tokens.css; no raw hex
+ * here, which is what the previous version got wrong badly enough to make its
+ * own help panel unreadable in dark mode.
+ */
 
 body {
-  font-family: "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans",
-    "Helvetica Neue", sans-serif;
-  width: 340px;
-  padding: 16px;
-  margin: 0;
-  background-color: var(--background-color);
-  color: var(--text-color);
+  width: 360px;
+  background-color: var(--cm-bg);
 }
 
-h1 {
-  font-size: 20px;
-  margin-top: 0;
-  color: var(--text-color);
-  text-align: center;
-  font-weight: 500;
-}
+/* Header --------------------------------------------------------------- */
 
-.form-group {
-  margin-bottom: 16px;
-}
-
-label {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
-select,
-input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  box-sizing: border-box;
-  font-size: 14px;
-  color: var(--text-color);
-  transition: var(--transition);
-}
-
-select:focus,
-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.2);
-}
-
-button {
-  background-color: var(--primary-color);
-  color: white;
-  border: none;
-  padding: 10px 16px;
-  border-radius: var(--border-radius);
-  cursor: pointer;
-  width: 100%;
-  font-weight: 500;
-  font-size: 14px;
-  transition: var(--transition);
-  box-shadow: var(--shadow);
-}
-
-button:hover {
-  background-color: var(--primary-dark);
-  box-shadow: var(--shadow-hover);
-}
-
-button:active {
-  transform: translateY(1px);
-}
-
-a {
-  color: var(--primary-dark);
-}
-
-a:hover {
-  color: var(--primary-color);
-}
-
-.status {
-  margin-top: 0;
-  margin-bottom: 16px;
-  padding: 12px;
-  border-radius: var(--border-radius);
-  text-align: center;
-  display: none;
-  font-size: 14px;
-  animation: fadeIn 0.3s ease-in-out;
-}
-
-.success {
-  background-color: var(--secondary-light);
-  color: var(--secondary-dark);
-}
-
-.error {
-  background-color: #fdede9;
-  color: var(--error-color);
-}
-
-.section {
-  background-color: var(--card-background);
-  padding: 16px;
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow);
-  margin-bottom: 16px;
-  transition: var(--transition);
-  border: 1px solid var(--border-color);
-}
-
-.section:hover {
-  box-shadow: var(--shadow-hover);
-}
-
-.section-title {
-  font-size: 16px;
-  margin-top: 0;
-  margin-bottom: 16px;
-  color: var(--text-color);
-  font-weight: 500;
+.pp-header {
   display: flex;
   align-items: center;
+  gap: var(--cm-space-4);
+  padding: var(--cm-space-5) var(--cm-space-6);
+  border-bottom: 1px solid var(--cm-border);
+  background-color: var(--cm-surface);
 }
 
-.section-title::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 16px;
-  background-color: var(--primary-color);
-  margin-right: 8px;
-  border-radius: 2px;
-}
-
-.footer {
-  text-align: center;
-  margin-top: 16px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.text {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin-bottom: 15px;
-}
-
-/* Table styles */
-#domainMappingsTable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  margin-bottom: 12px;
-}
-
-#domainMappingsTable th {
-  text-align: left;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-#domainMappingsTable th:last-child {
-  width: 40px;
-  text-align: center;
-}
-
-#domainMappingsTable td {
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--border-color);
-}
-
-#domainMappingsTable tr:last-child td {
-  border-bottom: none;
-}
-
-#domainMappingsTable tr:not(:first-child):hover {
-  background-color: var(--primary-light);
-}
-
-#noMappingsRow td {
-  text-align: center;
-  color: var(--text-secondary);
-  font-style: italic;
-}
-
-#saveButton {
-  margin-bottom: 16px;
-}
-
-#addDomainButton {
-  margin-bottom: 10px;
-}
-
-/* Delete button */
-.delete-btn {
-  background-color: var(--error-color);
-  color: white;
-  border: none;
-  border-radius: 50%;
-  width: 24px;
-  height: 24px;
+.pp-brand {
   display: flex;
+  flex: 1;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  padding: 0;
-  transition: var(--transition);
+  gap: var(--cm-space-4);
+  font-size: var(--cm-fs-4);
+  font-weight: var(--cm-fw-bold);
 }
 
-.delete-btn:hover {
-  background-color: #d93025;
-  transform: scale(1.1);
+/* Body ----------------------------------------------------------------- */
+
+.pp-main {
+  padding: var(--cm-space-6);
 }
 
-/* Use Current button */
-#useCurrentDomainButton {
-  background-color: var(--secondary-color);
-  width: auto;
-  padding: 10px 12px;
-  font-size: 13px;
-}
-
-#useCurrentDomainButton:hover {
-  background-color: var(--secondary-dark);
-}
-
-/* Domain mappings container */
-#domainMappingsContainer {
-  max-height: 150px;
-  overflow-y: auto;
-  margin-bottom: 16px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-}
-
-/* Animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* How to use section */
-.steps-container {
-  margin-top: 12px;
-}
-
-.step {
+.pp-row {
   display: flex;
-  align-items: flex-start;
-  margin-bottom: 12px;
-  animation: fadeIn 0.3s ease-in-out;
-  animation-fill-mode: both;
+  gap: var(--cm-space-4);
+  align-items: flex-end;
 }
 
-.step:nth-child(1) {
-  animation-delay: 0.1s;
+.pp-amount {
+  flex: 1;
+  min-width: 0;
 }
 
-.step:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.step:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-.step-number {
-  background-color: var(--primary-color);
-  color: white;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  margin-right: 10px;
+.pp-currency {
+  width: 132px;
   flex-shrink: 0;
 }
 
-.step-content {
-  flex: 1;
+.pp-amount__input {
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-5);
+  /* Digits keep their column as the number changes, so the field stops
+     twitching while you type. */
+  font-variant-numeric: tabular-nums;
 }
 
-.format-examples {
+/*
+ * Same reason as the card's amounts: Intl wraps right-to-left currencies in
+ * directional marks, which would otherwise reorder this line. `plaintext`
+ * derives the base direction from the content — `isolate` would keep the
+ * inherited LTR and fix nothing. Paired with dir="auto", set in popup.js.
+ */
+.pp-result {
+  unicode-bidi: plaintext;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text);
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-6);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--cm-fw-bold);
+  line-height: 1.4;
+  overflow-x: auto;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pp-result[data-state="empty"] {
+  color: var(--cm-text-subtle);
+  font-weight: var(--cm-fw-regular);
+}
+
+.pp-result[data-state="loading"] {
+  color: var(--cm-text-subtle);
+}
+
+/* Swap ----------------------------------------------------------------- */
+
+.pp-swap {
+  display: flex;
+  justify-content: center;
+  /* Pulled into the gap between the two rows so it reads as a hinge. */
+  height: 0;
+}
+
+.pp-swap__button {
+  position: relative;
+  z-index: 2;
+  top: -4px;
+  width: 30px;
+  min-height: 30px;
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-surface);
+  font-size: var(--cm-fs-3);
+  transition: transform var(--cm-dur) var(--cm-ease);
+}
+
+.pp-swap__button:hover:not(:disabled) {
+  background-color: var(--cm-surface-2);
+}
+
+.pp-swap__button[data-spun="true"] {
+  transform: rotate(180deg);
+}
+
+/* Rate line and notices ------------------------------------------------ */
+
+.pp-rate {
+  min-height: 1.4em;
+  margin-top: var(--cm-space-5);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-main .cm-notice {
+  margin-top: var(--cm-space-4);
+}
+
+/* Banners -------------------------------------------------------------- */
+
+.pp-banner {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.format-example {
-  background-color: var(--primary-light);
-  border: 1px solid rgba(66, 133, 244, 0.2);
-  border-radius: 4px;
-  padding: 6px 10px;
-  font-family: monospace;
-  font-size: 13px;
-  color: var(--primary-dark);
-}
-
-.icon-text {
-  display: flex;
+  gap: var(--cm-space-4);
   align-items: center;
-  color: var(--secondary-color);
+  margin-top: var(--cm-space-5);
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background-color: var(--cm-surface);
 }
 
-.icon {
-  margin-right: 8px;
-  font-size: 16px;
-}
-
-/* Logo and title */
-.logo-container {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.logo-container img {
-  width: 80px;
-  height: auto;
-  margin-bottom: 8px;
-  transition: var(--transition);
-}
-
-.logo-container:hover img {
-  transform: scale(1.05);
-}
-
-/* Tab styles */
-.tab-container {
-  margin-bottom: 15px;
-}
-
-.tab-nav {
-  display: flex;
-  border-bottom: 1px solid var(--border-color);
-  margin-bottom: 15px;
-}
-
-.tab-button {
-  background-color: transparent;
-  border: none;
-  padding: 10px 15px;
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--text-secondary);
-  border-bottom: 2px solid transparent;
-  transition: var(--transition);
-  flex: 1;
-  box-shadow: none;
-}
-
-.tab-button:hover {
-  background-color: var(--primary-light);
-  color: var(--primary-color);
-  box-shadow: none;
-}
-
-.tab-button.active {
-  color: var(--primary-color);
-  border-bottom: 2px solid var(--primary-color);
-  background-color: transparent;
-  box-shadow: none;
-}
-
-.tab-content {
+.pp-banner[hidden] {
   display: none;
 }
 
-.tab-content.active {
-  display: block;
-  animation: fadeIn 0.3s ease-in-out;
-}
-/* Additional styles for the How to Use section */
-.steps-container {
-  margin-top: 10px;
-}
-
-.step {
-  display: flex;
-  align-items: flex-start;
-  margin-bottom: 12px;
-}
-
-.step-number {
-  background-color: #4285f4;
-  color: white;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  margin-right: 10px;
-  flex-shrink: 0;
-}
-
-.step-content {
+.pp-banner__text {
   flex: 1;
+  min-width: 120px;
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-2);
 }
 
-.format-examples {
+.pp-banner__control {
+  width: 100%;
+}
+
+/* Footer --------------------------------------------------------------- */
+
+.pp-footer {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.format-example {
-  background-color: #f0f7ff;
-  border: 1px solid #d0e3ff;
-  border-radius: 4px;
-  padding: 6px 10px;
-  font-family: monospace;
-  font-size: 13px;
-  color: #0066cc;
-}
-
-.icon-text {
-  display: flex;
+  gap: var(--cm-space-4);
   align-items: center;
+  justify-content: space-between;
+  padding: var(--cm-space-4) var(--cm-space-6);
+  border-top: 1px solid var(--cm-border);
+  background-color: var(--cm-surface);
 }
 
-.icon {
-  margin-right: 8px;
-  color: #4285f4;
-  font-size: 16px;
+.pp-footer .cm-btn {
+  font-size: var(--cm-fs-2);
 }
 
-/* Dark mode styles */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text-color: #f8f9fa;
-    --text-secondary: #c9cacc;
-    --background-color: #1b1c1e;
-    --card-background: #202124;
-    --border-color: #5f6368;
-  }
+.pp-footer .cm-btn[hidden] {
+  display: none;
+}
 
-  select,
-  input {
-    background-color: var(--background-color);
-  }
+.pp-version {
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-1);
+}
 
-  a {
-    color: var(--primary-color);
-  }
-
-  a:hover {
-    color: var(--primary-dark);
-  }
-
-  #domainMappingsTable tr:not(:first-child):hover {
-    background-color: var(--primary-dark);
-  }
-
-  .success {
-    background-color: var(--secondary-dark);
-    color: var(--secondary-light);
-  }
-
-  .error {
-    background-color: var(--error-color);
-    color: #fdede9;
-  }
+/* The combobox list would otherwise be clipped by the popup's edge. */
+.pp-currency .cm-combo__list {
+  max-height: 220px;
 }

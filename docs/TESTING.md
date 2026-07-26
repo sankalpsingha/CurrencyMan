@@ -4,57 +4,106 @@ This document explains how to test the CurrencyMan browser extension during deve
 
 ## Development Build
 
-For testing during development, you can use the development build which:
-- Generates unminified JavaScript files
-- Includes source maps for easier debugging
-- Outputs to a separate `dist-dev` directory to avoid conflicts with production builds
-
-### Building for Development
-
-To create a development build:
+The development build produces unminified JavaScript with source maps, in its
+own directory so it never collides with a production build.
 
 ```bash
-npm run build:dev
+npm run build:dev            # both browsers
+npm run build:dev:chrome     # dist-dev-chrome only
+npm run build:dev:firefox    # dist-dev-firefox only
 ```
 
-This will create a `dist-dev` directory with unminified code that you can load into Chrome for testing.
+| Output | Load in |
+|---|---|
+| `dist-dev-chrome/` | Chrome |
+| `dist-dev-firefox/` | Firefox |
 
-### Watch Mode for Development
+**The two are not interchangeable.** A Chrome build declares
+`background.service_worker`, which Firefox MV3 does not support. Loading a
+Chrome build in Firefox gives you an extension whose background worker never
+starts — and since all network access happens there, nothing converts and
+nothing explains why.
 
-For continuous development, you can use watch mode which will automatically rebuild the extension whenever you make changes to the source files:
+### Watch mode
 
 ```bash
-npm run watch:dev
+npm run watch:dev            # both
+npm run watch:dev:chrome
+npm run watch:dev:firefox
 ```
 
-Keep this command running in your terminal while you're developing, and the extension will be rebuilt automatically when you save changes to any source file.
+Leave this running while developing; the extension rebuilds on every save. You
+still have to reload the extension in the browser (see below).
 
 ## Loading the Extension in Chrome
 
-To load the development version of the extension in Chrome:
+1. Open `chrome://extensions/`
+2. Enable "Developer mode" (top right)
+3. Click "Load unpacked" and select the `dist-dev-chrome` directory
 
-1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable "Developer mode" by toggling the switch in the top right corner
-3. Click "Load unpacked" and select the `dist-dev` directory
-4. The extension should now be installed and active
+### Telling the dev build apart from a store install
+
+Development builds mark themselves in three places, so a dev build sitting next
+to a store install of the same extension is never ambiguous:
+
+| Where | Marker |
+|---|---|
+| `chrome://extensions` and the toolbar tooltip | Name reads **CurrencyMan (dev)** |
+| Toolbar icon | Red **DEV** badge |
+| The card injected into pages | Red dashed border and a red accent spine |
+
+All three come from a single `__DEV_BUILD__` flag injected by webpack
+(`definePlugin` in `webpack.shared.js`). It is statically `false` in production,
+so the minifier removes the marking code entirely — verify with
+`grep -c DEV dist-chrome/background.js`.
+
+**Disable the store version while testing.** If both are enabled, both content
+scripts run on every page and both react to the same selection. Each clears
+`.currency-conversion-popup` before rendering its own, so they delete each
+other's popups and only one survives — and *which* one is not deterministic.
+Without disabling the other, you can easily be looking at the store build's
+result while believing you are testing your changes. If the popup has no DEV
+tag, it did not come from your build.
+
+### Testing against local files
+
+The manual pages in `test/manual/` are opened over `file://`, and Chrome does
+not inject content scripts into `file://` URLs unless you allow it:
+
+- Click "Details" on the CurrencyMan card, then enable **"Allow access to file
+  URLs"**
+
+Without this the extension looks completely dead on exactly the pages meant to
+test it. Alternatively, serve the directory over HTTP, which sidesteps the
+toggle and is closer to real conditions:
+
+```bash
+npx serve test/manual
+```
 
 ## Loading the Extension in Firefox
 
-To load the development version of the extension in Firefox:
-
-1. Open Firefox and navigate to `about:debugging#/runtime/this-firefox`
+1. Open `about:debugging#/runtime/this-firefox`
 2. Click "Load Temporary Add-on..."
-3. Navigate to the `dist-dev` directory and select the `manifest.json` file
-4. The extension will be installed temporarily (until Firefox is closed)
+3. Select `dist-dev-firefox/manifest.json`
+
+The add-on is removed when Firefox closes.
+
+Firefox treats Manifest V3 `host_permissions` as optional and user-granted, so
+the first conversion may do nothing until access is approved. Check the add-on's
+entry in `about:addons` → Permissions and grant access to the exchange-rate
+endpoints if prompted.
 
 ## Reloading After Changes
 
-When you make changes to the extension code:
-
-1. If you're using watch mode (`npm run watch:dev`), the code will be automatically rebuilt
-2. For Chrome: Go to `chrome://extensions/` and click the refresh icon on the CurrencyMan extension card
-3. For Firefox: Go to `about:debugging#/runtime/this-firefox` and click the "Reload" button next to the extension
-4. If you've made changes to the content script, you'll need to refresh any open tabs where you want to test the extension
+1. With watch mode running, the rebuild is automatic
+2. **Chrome:** click the refresh icon on the extension card in
+   `chrome://extensions/`. Background changes need the service worker to restart
+   — the refresh does this, or click "service worker" and close the DevTools
+   window to let it terminate
+3. **Firefox:** click "Reload" next to the extension in `about:debugging`
+4. **Content-script changes require refreshing any open tabs.** The old script
+   stays live in already-loaded pages
 
 ## Debugging
 
@@ -75,14 +124,14 @@ To debug the content script:
 5. Find and open your content script file
 6. You can now set breakpoints and debug
 
-### Debugging the Background Script
+### Debugging the Background Worker
 
-To debug the background script:
-
-1. In Chrome: Go to `chrome://extensions/`, find the CurrencyMan extension, and click on "background page" under "Inspect views"
-2. In Firefox: Go to `about:debugging#/runtime/this-firefox`, find the CurrencyMan extension, and click "Inspect" next to "Background page"
-3. This will open DevTools connected to the background script
-4. You can now set breakpoints and debug
+1. **Chrome:** `chrome://extensions/` → the CurrencyMan card → click
+   **"service worker"** under "Inspect views". (Manifest V3 has no "background
+   page"; if the link is missing the worker has gone idle — trigger a conversion
+   to wake it.)
+2. **Firefox:** `about:debugging#/runtime/this-firefox` → "Inspect"
+3. This is where conversion errors surface, since all fetching happens here
 
 ### Debugging the Popup
 
@@ -99,46 +148,67 @@ The extension includes automated tests to verify functionality across browsers.
 
 ### Unit Tests
 
-To run the unit tests for the regex patterns:
-
 ```bash
-npm test
+npm test          # Mocha, importing the real modules from src/lib/
+npm run lint      # ESLint
 ```
 
-### End-to-End Tests
+These cover parsing, formatting and the rate cache. Rate tests inject a fake
+storage object and a fake `fetch`, so endpoint fallback, cache expiry and
+response validation are all exercised offline.
 
-To run the end-to-end tests using Playwright and Jest:
+See [`test/README.md`](../test/README.md) for what each file covers and how to
+add cases.
 
-```bash
-# Build the extension for both browsers first
-npm run build:multi
+### Browser-level testing
 
-# Run tests in both Chrome and Firefox
-npm run test:e2e
-
-# Run tests in Chrome only
-npm run test:e2e:chrome
-
-# Run tests in Firefox only
-npm run test:e2e:firefox
-```
-
-The end-to-end tests verify:
-- Extension loading in both browsers
-- Content script functionality (currency detection and conversion)
-- Popup UI functionality
-- Domain-specific settings
-- Cross-browser compatibility
-
-### Adding New Tests
-
-To add new end-to-end tests:
-
-1. Create a new test specification file in the `test/e2e/specs` directory
-2. Add test fixtures if needed in the `test/e2e/fixtures` directory
-3. Add helper functions if needed in the `test/e2e/helpers` directory
+There is no automated browser suite. Behaviour that needs a real browser — the
+injected card, content-script messaging, the toolbar UI — is verified using the
+manual pages in `test/manual/` and the checks below.
 
 ## Manual Testing
+
+### Smoke test after a change
+
+Load the dev build, open any page, and select each string below. Most can be
+typed into the address bar of a blank page or added to
+`test/manual/test-page.html`, which already has a table of `$`/`€`/`£` values.
+
+| Select this | Expect | Regression it guards |
+|---|---|---|
+| `kr 250` | **SEK** 250 | Mixed-case symbols used to resolve to USD |
+| `Mex$40` | **MXN** 40 | Same |
+| `¥1,000` | 1,000 — **not 1** | A single comma used to divide by 1000 |
+| `1.234.567 IDR` | 1,234,567 | Dot-grouped thousands were truncated |
+| `DOGE 420.69` | a formatted amount | `Intl` rejects 4-letter codes |
+| `Total = $50` | converts | Any `=` used to discard the selection |
+| `($10.99)` | a **negative** value | Accounting parentheses came back positive |
+| A price on **github.com** | converts | **The headline fix — see below** |
+
+Then, without reloading:
+
+- Make ~20 selections in a row. The close button must never overlap the text,
+  and `getEventListeners(document).mousedown` in DevTools must not grow. These
+  cover the dead stylesheet and the leaked listener.
+- Toggle your OS between light and dark. The popup should follow.
+
+Finally, add a domain mapping for the current site (see below) and confirm
+`¥1000` gives CNY and `kr 250` gives NOK.
+
+### Testing on a strict-CSP site
+
+This is the change most likely to be wrong and the least likely to be caught by
+anything else, so do it first.
+
+Conversion requests are made by the background worker precisely so that pages
+with a restrictive `connect-src` still work — a `fetch` from a content script is
+subject to the host page's CSP.
+
+1. Open a page on a site with a strict CSP, such as `github.com`
+2. Select a currency amount
+3. The popup must show a conversion, not "Could not convert currency"
+4. The page console must show no CSP violation, and the service worker console
+   no "message port closed" error
 
 ### Testing Domain-Specific Currency Settings
 
@@ -173,18 +243,9 @@ To specifically test the "Use Current" button functionality:
 
 ## Cleaning Up
 
-To clean the development build directory:
-
 ```bash
-npm run clean:dev
+npm run clean
 ```
 
-This will remove the `dist-dev` directory and all its contents.
-
-To clean the multi-browser build directories:
-
-```bash
-npm run clean:multi
-```
-
-This will remove the `dist-chrome` and `dist-firefox` directories and all their contents.
+This removes every build output directory: `dist`, `dist-dev-chrome`,
+`dist-dev-firefox`, `dist-chrome` and `dist-firefox`.

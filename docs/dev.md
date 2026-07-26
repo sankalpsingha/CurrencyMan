@@ -1,1010 +1,478 @@
-# CurrencyMan Browser Extension - Technical Documentation
+# CurrencyMan — Technical Documentation
 
 ## Overview
 
-CurrencyMan is a browser extension for Chrome and Firefox that allows users to convert currency values on webpages to their preferred local currency by selecting text. The extension supports over 150 currencies, including major fiat currencies and cryptocurrencies.
+CurrencyMan is a Manifest V3 browser extension for Chrome and Firefox. Selecting
+text containing a currency amount shows a card with the value converted into the
+user's preferred currency; the toolbar popup is a full converter in its own
+right. It recognises roughly 75 currency symbols and codes, including several
+cryptocurrencies, and the target currency can be any of the 166 the rate API
+supports.
+
+There are four UI surfaces: the injected card, the toolbar popup, a full-page
+options screen, and a welcome page shown once on install. All four read one set
+of design tokens from `src/ui/tokens.css`.
 
 ## Architecture
 
-The extension follows a standard browser extension architecture with the following components:
+```
+                       ┌──────────────────────────┐
+   text selection ───► │ content script           │
+                       │  content.js  (+ card.js) │
+                       │   • selection handling   │
+                       │   • card in a shadow root│
+                       └───────────┬──────────────┘
+                                   │ {action:'convertCurrency'}
+   ┌──────────────┐                │
+   │ popup.js     │ ───────────────┤ {action:'getRate'}
+   │ options.js   │                │ {action:'refreshRates'}
+   │ welcome.js   │                │
+   └──────┬───────┘                ▼
+          │            ┌──────────────────────────┐
+          │            │ service worker           │
+          │            │  background.js           │
+          │            │   • the only fetch site  │
+          │            │   • rate cache           │
+          │            └───────────┬──────────────┘
+          │                        │ fetch
+          │ storage.local          ▼
+          │               currency-api (jsDelivr,
+          ▼               pages.dev fallback)
+  ┌──────────────────────────────────────────────┐
+  │ targetCurrency, domainMappings, theme,       │
+  │ triggerMode, triggerModifier,                │
+  │ disabledDomains, recentCurrencies, onboarding│
+  └──────────────────────────────────────────────┘
+```
 
-1. **Manifest Files**: Define the extension's metadata, permissions, and component relationships
-2. **Content Script**: Runs in the context of web pages to detect and highlight currencies
-3. **Background Script**: Handles API requests, caching, and background tasks
-4. **Popup UI**: Provides a settings interface for user customization
-5. **Styles**: Defines the appearance of currency highlights and tooltips
-6. **Browser Polyfill**: Handles browser-specific API differences
+Every surface reads and writes settings through `src/utils/settings.js`, and all
+of them subscribe to `storage.onChanged` — so a rule added in the popup shows up
+in an already-open options tab, and turning the extension off for a site quiets
+every open tab on that host immediately.
 
-The extension uses a unified codebase with browser-specific adaptations:
+Shared logic lives in `src/lib/` as pure ES modules with no DOM or browser-API
+dependencies, which is what makes it directly unit-testable.
 
-1. **Browser Detection**: Detects which browser is running the extension
-2. **API Polyfill**: Provides a unified API interface that works in both Chrome and Firefox
-3. **Manifest Splitting**: Uses separate manifest files for common settings and browser-specific settings
+| Module | Responsibility |
+|---|---|
+| `lib/currencies.mjs` | Currency table, symbol → code resolution, locale mapping, target set, ranked search |
+| `lib/currency-names.mjs` | Code → English name for all 166 target currencies |
+| `lib/parser.mjs` | Extracting an amount and currency from selected text |
+| `lib/format.mjs` | Rendering an amount for display |
+| `lib/rates.mjs` | Fetching and caching exchange rates |
+| `lib/domains.mjs` | Domain normalisation, walk-up matching, TLD currency guess |
+| `lib/position.mjs` | Placement maths for the injected card |
+| `lib/conversion-view.mjs` | Every user-visible string on the injected card |
+| `lib/trigger.mjs` | Whether a selection or keypress should open the card |
+| `lib/time.mjs` | Relative timestamps |
+| `lib/theme.mjs` | Resolving 'system' against the OS preference |
+| `lib/rule-preview.mjs` | Wording for the site-rule preview |
+| `utils/browser-polyfill.js` | Promise-based facade over the Chrome callback APIs |
+| `utils/settings.js` | Reading, writing and subscribing to settings (not pure — touches storage) |
 
-## Component Details
+Anything that *can* be pure goes into `lib/`. There is no DOM test harness and
+adding one would mean a new dev dependency, so extracting logic into `lib/` is
+the compensating control — `computePopupPosition` in particular turns the
+card's viewport-edge behaviour into a table of test cases.
 
-### 1. Manifest Files
+### Why the content script does not fetch
 
-The extension uses three manifest files:
+A cross-origin `fetch` issued from a content script is subject to the **host
+page's** content security policy. On sites with a restrictive `connect-src`
+(GitHub and many others) the request is blocked and conversion fails with no
+useful error. All network access therefore happens in the service worker, and
+the content script asks for results over runtime messaging.
 
-#### Common Manifest (src/manifests/common.json)
+## Component detail
+
+### Manifests (`src/manifests/`)
+
+`common.json` holds everything shared; `chrome.json` and `firefox.json` add the
+background declaration and Firefox's `browser_specific_settings`. The build
+merges `{...common, ...browserSpecific}` and injects `version` from
+`package.json`, so the manifest version cannot drift from the package version.
+
+The merge is shallow. A browser overlay that needs to change an array key
+(`permissions`, `host_permissions`) must restate the whole array.
+
+Permissions requested:
+
+| Permission | Why |
+|---|---|
+| `storage` | Settings and the rate cache |
+| `activeTab` | The popup's one-click site rule reads the active tab's URL |
+| `host_permissions` | The two rate-API endpoints, nothing else |
+
+Firefox treats MV3 `host_permissions` as optional and user-granted, so the first
+conversion after install may require the user to approve access.
+
+### Content script (`src/content/`)
+
+Listens for `mouseup` (or Alt+Shift+C in hotkey mode), parses the selection, and
+renders a card positioned against the selection's bounding rect.
+
+- Exactly one card exists at a time. Its listeners — outside click, Escape,
+  close button, scroll, resize, `visualViewport` — are all registered against a
+  single `AbortController` and torn down together, so repeated selections cannot
+  leak handlers.
+- The card lives in an **open shadow root**. A bare `<div>` on `document.body`
+  inherits and is targeted by host-page CSS: rules like
+  `* { font-family: X !important }` or `div { all: unset }` used to reach
+  straight into it. Shadow DOM blocks selectors but *not* inheritance, so
+  `card.css` re-declares every inheritable typographic property on `.cm-card`.
+- The one thing shadow DOM does not protect is the host element itself, and per
+  CSS Scoping outer-tree author rules beat `:host` rules regardless of
+  specificity. The host's geometry is therefore set inline with `!important`,
+  and the host deliberately carries no class or id for a page selector to hook.
+- Styles reach the shadow root through `adoptedStyleSheets`, falling back to a
+  `<style>` element. CSSOM is not subject to a host page's `style-src` policy,
+  whereas a `<style>` element's text is — so a site sending `style-src 'none'`
+  would otherwise get an unstyled card.
+- Positioning is `position: fixed` in viewport coordinates. The previous
+  `absolute` + `scrollX/scrollY` maths ignored scrollable containers, inherited
+  any offset from a positioned `<body>`, and had no viewport clamping at all —
+  so a selection near the right edge or the bottom of the window produced a card
+  that could not be read. `fixed`'s own failure mode (a transformed ancestor
+  becoming the containing block) is handled by measuring where the host actually
+  landed and correcting by the difference, rather than by sniffing ancestors.
+- The card is built with `createElement` and `textContent`, never `innerHTML`.
+  `CSSStyleSheet.replaceSync` and `style.textContent` are CSS sinks, not markup
+  sinks; the invariant holds.
+- Semantics are `role="group"` with a separate visually-hidden
+  `role="status"` region, not `role="dialog"` — the card never takes focus by
+  itself. The first `Tab` after it opens moves focus into it, but only while
+  focus is still on the document body and only for ten seconds, so it never
+  hijacks the page's tab order.
+
+### Service worker (`src/background/background.js`)
+
+Routes messages to handlers and owns the cache.
+
+| Message | Payload | Response |
+|---|---|---|
+| `convertCurrency` | `fromCurrency`, `toCurrency`, `amount` | `{success, result, rate, staleSince}` |
+| `getRate` | `from`, `to` | `{success, rate, staleSince, fetchedAt}` |
+| `refreshRates` | `base` | `{success, fetchedAt}` |
+
+`getRate` exists so the popup can fetch once per currency pair and then multiply
+locally on every keystroke, rather than sending a message per character. The
+popup could technically fetch for itself — an extension page is not subject to a
+host CSP — but `cacheRates()` is a read-modify-write on a single storage key, so
+a second writer racing the worker would silently drop a whole rate table.
+
+`refreshRates` is deliberately not `prefetchRates`: the latter skips when the
+cache is fresh, which is exactly wrong for a button labelled "Refresh".
+
+Unhandled messages return `false`. Returning any truthy value — including a
+promise — tells Chrome to hold the message port open and produces a "message
+port closed before a response was received" error.
+
+### Toolbar popup (`src/popup/`)
+
+A converter first: an amount, two currency pickers, a live result, the rate and
+its freshness. Writing `targetCurrency` triggers a prefetch in the worker, so
+the first conversion afterwards is warm.
+
+The "use this site's currency" affordance lives here and only here.
+`tabs.query({active: true, currentWindow: true})` called from a full-page
+options tab returns *that tab*, and reading any other tab's URL needs the broad
+`tabs` permission — so the options page shows a pointer to the popup instead.
+
+### Options page (`src/options/`)
+
+Registered through `options_ui` with `open_in_tab`, which needs no permission.
+Navigation is anchor links with an `IntersectionObserver`, not an ARIA tablist:
+every section stays in the document, so `Ctrl+F` finds all of it and
+`options.html#rules` is a real deep link.
+
+Forms use the `.cm-form-row` grid from `ui/base.css`. Each field is
+`display: contents`, so its label, control and messages become grid items of
+three named rows — `labels`, `controls`, `messages` — and a `--cm-col` custom
+property, inherited through `display: contents`, pins them to one column.
+
+This replaced hand-computed offsets, and it is worth saying why. The previous
+form padded the currency field down by a hardcoded `22px` to make room for a
+label the combobox was rendering *itself*, so the field sat a full row low; the
+same `22px` was also 1.4px short of the label's real height. Aligning by shared
+grid rows means nothing compensates for anything. It also removes the
+validation layout shift for free: an error grows the `messages` row, which is
+below the controls, so nothing above it moves and no space has to be reserved.
+
+## Theming
+
+Three settings — `system`, `light`, `dark` — resolved by `lib/theme.mjs` and
+written as `data-theme` by `ui/theme-apply.js`.
+
+`tokens.css` is in two layers. Every colour appears exactly once as a
+`--cm-light-*` / `--cm-dark-*` pair; the semantic tokens are then *mapped* onto
+one layer in three blocks: a `prefers-color-scheme` media query,
+`[data-theme="dark"]` and `[data-theme="light"]`.
+
+The repetition is not an oversight. MV3 forbids inline scripts, so JavaScript
+cannot set a theme before first paint — the media query has to remain the
+pre-JS default, or a dark-mode user gets a white flash on every page load. That
+rules out resolving once in JS and emitting a single attribute.
+`test/unit/tokens.test.mjs` asserts all three blocks cover the same key set,
+because a token omitted from one would silently stick to the wrong scheme.
+
+The override selector is a bare `[data-theme="…"]` rather than
+`:host([data-theme=…])`, so one rule serves both worlds: the attribute goes on
+`<html>` for the extension pages, and on `.cm-card` **inside** the shadow root
+for the injected card — never on the shadow host, which must stay free of
+anything a hostile page could target. The same rule sets `color-scheme`, so the
+card's native `<select>` matches.
+
+### Welcome page (`src/welcome/`)
+
+Opened once from `runtime.onInstalled`. The guard is a stored timestamp, not
+just `details.reason === 'install'` — reloading an unpacked extension fires
+`onInstalled` with reason `install` *every time*, so without it every
+development rebuild would open a tab. An `update` marks onboarding complete so
+existing users get neither the tour nor the popup's first-run banner.
+
+Its demo imports the real `content/card.js`; the content script does not run on
+extension pages, so the alternative was mocking the card up and keeping two
+versions in step.
+
+## Parsing
+
+`parseCurrencyFromText(text, { preferredCurrency })` tries four patterns in
+order, with the parenthesised accounting-negative forms first so `($10.99)`
+is not read as positive:
+
+1. `( SYMBOL|CODE NUMBER )` → negative
+2. `( NUMBER SYMBOL|CODE )` → negative
+3. `SYMBOL|CODE NUMBER`
+4. `NUMBER SYMBOL|CODE`
+
+Details that matter:
+
+- **Symbols are matched longest-first**, so `A$`, `HK$` and `Mex$` win over a
+  bare `$` at the same position.
+- **Codes may not touch letters but may touch digits**, so `GBP50` and `50EUR`
+  parse while `SOLD` is not read as `SOL`. A plain `\b` would get both wrong.
+- **Symbol lookup is case-normalised.** Symbol keys are uppercased on both
+  sides; comparing an uppercased input against the mixed-case table silently
+  resolved `kr`, `Fr`, `Rp`, `Kč`, `Ft`, `Mex$` and others to USD.
+
+### Ambiguous symbols
+
+Some symbols belong to more than one currency:
+
+| Symbol | Currencies |
+|---|---|
+| `$` | USD, ARS |
+| `¥` | JPY, CNY |
+| `kr` | SEK, NOK, DKK |
+
+`SYMBOL_TO_CODES` keeps every candidate. When the user has a domain mapping and
+the mapped currency is one of the candidates, it wins; otherwise the first
+listed currency is used. This is what makes `¥` mean CNY on a Chinese site.
+
+### Number formats
+
+`normalizeAndParseFloat` disambiguates separators:
+
+1. Both `.` and `,` present → the **last** one is the decimal separator.
+2. One kind appearing more than once → all are grouping separators
+   (`1.234.567` → 1234567).
+3. One kind appearing once → grouping when followed by exactly three digits and
+   preceded by a one-to-three digit group that is not `0`; decimal otherwise.
+   So `1,000` is a thousand, `76,95` is 76.95, and `0.123` stays 0.123.
+
+Plain spaces and no-break spaces (U+00A0, U+202F) are accepted as grouping
+characters and stripped before parsing.
+
+### What is deliberately ignored
+
+Selections containing `://`, clock times (`10:30`), no digits at all, or no
+currency indicator are rejected before any pattern runs.
+
+## Formatting
+
+`formatAmount` uses `Intl.NumberFormat` with `style: 'currency'` and the
+currency's usual locale. `Intl` only accepts three-letter ISO 4217 codes, so
+four-letter codes such as `DOGE` and `USDT` fall back to a symbol-prefixed
+decimal instead of throwing. Sub-unit amounts get extra precision so small
+crypto values do not round to `0.00`; ordinary amounts keep each currency's own
+convention, which is why JPY renders without decimals.
+
+## Rate fetching and caching
+
+`fetchRates` tries each endpoint in order:
+
+```
+https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base}.json
+https://latest.currency-api.pages.dev/v1/currencies/{base}.json
+```
+
+Requests time out after 8 seconds. Because the primary is pinned to a floating
+`@latest` tag, the response shape is validated before anything is cached.
+
+The response contains every rate for the base currency, and the whole table is
+stored:
 
 ```json
 {
-  "name": "CurrencyMan",
-  "version": "1.0",
-  "description": "Convert selected currency values on webpages to your local currency",
-  "icons": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  },
-  "permissions": ["storage", "activeTab"],
-  "host_permissions": [
-    "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/*"
-  ],
-  "action": {
-    "default_popup": "popup.html",
-    "default_icon": {
-      "16": "icons/icon16.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
-    }
-  },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
-      "css": ["styles.css"]
-    }
-  ]
-}
-```
-
-#### Chrome Manifest (src/manifests/chrome.json)
-
-```json
-{
-  "manifest_version": 3,
-  "background": {
-    "service_worker": "background.js"
-  },
-  "externally_connectable": {
-    "matches": ["https://cdn.jsdelivr.net/*"]
+  "rates": {
+    "usd": { "fetchedAt": 1700000000000, "rates": { "eur": 0.92, "gbp": 0.79 } }
   }
 }
 ```
 
-#### Firefox Manifest (src/manifests/firefox.json)
+- Each base carries **its own** `fetchedAt`, checked against a 24-hour TTL.
+  A single shared expiry rewritten on every save (the pre-1.4 shape) never
+  actually expired anything.
+- A cached table answers the inverse direction too: a USD table serves
+  EUR → USD without a request.
+- Entries in the pre-1.4 shape are treated as stale and refetched.
 
-```json
-{
-  "manifest_version": 3,
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "currencyman@example.com",
-      "strict_min_version": "109.0"
-    }
-  },
-  "background": {
-    "scripts": ["background.js"]
-  }
-}
+## Build system
+
+| Config | Output | Notes |
+|---|---|---|
+| `webpack.multi.config.js` | `dist-chrome/`, `dist-firefox/` | Production, minified, zipped for the stores |
+| `webpack.dev.config.js` | `dist-dev-chrome/`, `dist-dev-firefox/` | Unminified, with source maps |
+| `webpack.shared.js` | — | Entry points, manifest merging, copy patterns |
+
+Copy patterns, manifest merging, CSS minification and the `--env browser=<name>`
+dispatch all live in `webpack.shared.js` so the targets cannot drift apart.
+
+Extension pages are driven from one `PAGES` list, so adding a surface is a
+single-line change rather than two easily-forgotten copy entries.
+`test/unit/build-config.test.mjs` asserts that every page has a webpack entry,
+that every copy pattern points at a file that exists, and that the manifest
+still requests only `storage` and `activeTab`.
+
+CSS reaches the output two different ways. Stylesheets that a page `<link>`s are
+copied and minified by `CopyPlugin`'s transform. `src/ui/tokens.css` and
+`src/content/card.css` are *also* imported from JavaScript by the content
+script, which needs them as text to put inside a shadow root; the
+`cssSourceRule` gives those the `asset/source` type and runs `webpack.css-loader.js`
+over them. `CssMinimizerPlugin` never sees string-imported CSS, which is why
+that loader exists.
+
+`minifyCss` strips `/* */` comments and collapses all whitespace. A `//` comment
+in a stylesheet is **not** stripped and would therefore swallow the rest of the
+now-single-line file — silently, and only in builds that minify. A unit test
+guards against it.
+
+Each browser gets its own output directory in both modes. A Chrome build
+declares `background.service_worker`, which Firefox MV3 does not support, so the
+directories are not interchangeable.
+
+`definePlugin` injects a `__DEV_BUILD__` compile-time flag. Development builds
+append `(dev)` to the manifest name, show a `DEV` badge on the toolbar icon and
+tag the injected card, so a dev build is distinguishable from a store install
+of the same extension. The flag is statically `false` in production, so all of
+that code is dropped by the minifier rather than shipped and skipped.
+
+`assets/icons/logo-main.png` (533 KB) and the empty `icon16.svg` are excluded
+from packages — they were previously shipped despite the manifest referencing
+neither, and accounted for about 93% of the zip. The popup uses `icon128.png`
+for its logo instead, which ships anyway.
+
+`verifyAssetReferencesPlugin` fails the build if any emitted HTML or CSS points
+at a file that is not in the output. This exists because excluding
+`logo-main.png` broke the popup logo — `popup.html` referenced it even though no
+manifest key did — and nothing in lint, the tests or CI noticed. Local `src`,
+`href` and `url(...)` references are checked; absolute URLs, `data:`, `mailto:`
+and fragments are ignored.
+
 ```
-
-Key differences between Chrome and Firefox manifests:
-- Chrome uses `service_worker` for background scripts, while Firefox uses `scripts` array
-- Firefox requires `browser_specific_settings` with a unique addon ID and minimum version
-- Chrome includes `externally_connectable` for API access
-
-During the build process, these manifest files are merged to create browser-specific manifests.
-
-### 2. Content Script (content.js)
-
-The content script is responsible for:
-
-1. Detecting text selection on the webpage
-2. Parsing selected text for currency values
-3. Showing conversion popups with the converted amount
-4. Handling user interactions
-
-#### Key Implementation Details:
-
-- **Text Selection Handling**: Listens for text selection events:
-  ```javascript
-  function handleTextSelection() {
-    // Remove any existing conversion popups
-    removeConversionPopups();
-    
-    // Get the selected text
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.toString().trim() === '') {
-      return;
-    }
-    
-    const selectedText = selection.toString().trim();
-    
-    // Try to parse the currency from the selected text
-    const currencyInfo = parseCurrencyFromText(selectedText);
-    
-    if (currencyInfo) {
-      // Show conversion popup
-      showConversionPopup(currencyInfo.currencyCode, currencyInfo.value, selection);
-    }
-  }
-  ```
-
-- **Currency Parsing**: Parses selected text for currency values:
-  ```javascript
-  function parseCurrencyFromText(text) {
-    // Try to match currency code or symbol followed by number
-    // e.g., $10, EUR 100, etc.
-    let match = text.match(new RegExp(`(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})\\s*(-?[\\d,]+(\\.[\\d]+)?)`, 'i'));
-    
-    if (match) {
-      return {
-        currencyCode: getCurrencyCode(match[1]),
-        value: parseFloat(match[2].replace(/,/g, ''))
-      };
-    }
-    
-    // Try to match number followed by currency code or symbol
-    // e.g., 10$, 100 EUR, etc.
-    match = text.match(new RegExp(`(-?[\\d,]+(\\.[\\d]+)?)\\s*(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})`, 'i'));
-    
-    if (match) {
-      return {
-        currencyCode: getCurrencyCode(match[3]),
-        value: parseFloat(match[1].replace(/,/g, ''))
-      };
-    }
-    
-    // Try to match parentheses for negative values
-    // e.g., ($10.99), (€10.99), etc.
-    match = text.match(new RegExp(`\\(\\s*(${SYMBOLS.map(s => '\\' + s).join('|')})\\s*([\\d,]+(\\.[\\d]+)?)\\s*\\)`, 'i'));
-    
-    if (match) {
-      return {
-        currencyCode: getCurrencyCode(match[1]),
-        value: -parseFloat(match[2].replace(/,/g, '')) // Negative value
-      };
-    }
-    
-    // Try to match parentheses for negative with currency after
-    // e.g., (10.99$), (10.99 EUR), etc.
-    match = text.match(new RegExp(`\\(\\s*([\\d,]+(\\.[\\d]+)?)\\s*(${SYMBOLS.map(s => '\\' + s).join('|')}|${CURRENCY_CODES.join('|')})\\s*\\)`, 'i'));
-    
-    if (match) {
-      return {
-        currencyCode: getCurrencyCode(match[3]),
-        value: -parseFloat(match[1].replace(/,/g, '')) // Negative value
-      };
-    }
-    
-    return null;
-  }
-  ```
-
-- **Conversion Popup**: Creates and positions a popup with the converted value:
-  ```javascript
-  function showConversionPopup(fromCurrency, amount, selection) {
-    // Create popup
-    const popup = document.createElement('div');
-    popup.className = 'currency-conversion-popup';
-    popup.textContent = 'Loading...';
-    
-    // Position the popup near the selection
-    const range = selection.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    popup.style.position = 'absolute';
-    popup.style.left = `${rect.left + window.scrollX}px`;
-    popup.style.top = `${rect.bottom + window.scrollY + 5}px`;
-    
-    // Add close button
-    const closeButton = document.createElement('span');
-    closeButton.textContent = '×';
-    closeButton.style.position = 'absolute';
-    closeButton.style.top = '2px';
-    closeButton.style.right = '5px';
-    closeButton.style.cursor = 'pointer';
-    closeButton.style.fontSize = '16px';
-    closeButton.addEventListener('click', () => popup.remove());
-    popup.appendChild(closeButton);
-    
-    document.body.appendChild(popup);
-    
-    // Convert the currency
-    convertCurrency(fromCurrency, targetCurrency, amount)
-      .then(convertedValue => {
-        if (popup.parentNode) { // Check if popup still exists
-          popup.textContent = `${amount} ${fromCurrency} = ${convertedValue.toFixed(2)} ${targetCurrency}`;
-          popup.appendChild(closeButton); // Re-add the close button
-        }
-      })
-      .catch(error => {
-        if (popup.parentNode) { // Check if popup still exists
-          popup.textContent = `Error: Could not convert currency`;
-          popup.appendChild(closeButton); // Re-add the close button
-          console.error('Currency conversion error:', error);
-        }
-      });
-      
-    // Close popup when clicking outside
-    document.addEventListener('mousedown', function closePopupOnClickOutside(e) {
-      if (!popup.contains(e.target)) {
-        popup.remove();
-        document.removeEventListener('mousedown', closePopupOnClickOutside);
-      }
-    });
-  }
-  ```
-
-- **Currency Conversion**: Converts currencies using the API or cached rates:
-  ```javascript
-  async function convertCurrency(fromCurrency, toCurrency, amount) {
-    // Check if we have cached rates
-    const cachedRate = await getCachedRate(fromCurrency, toCurrency);
-    if (cachedRate !== null) {
-      return amount * cachedRate;
-    }
-    
-    // If not cached, fetch from API
-    try {
-      const response = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${fromCurrency.toLowerCase()}.json`);
-      const data = await response.json();
-      
-      if (!data[fromCurrency.toLowerCase()]) {
-        throw new Error(`Currency ${fromCurrency} not found in API response`);
-      }
-      
-      const rates = data[fromCurrency.toLowerCase()];
-      const rate = rates[toCurrency.toLowerCase()];
-      
-      if (!rate) {
-        throw new Error(`Exchange rate for ${toCurrency} not found`);
-      }
-      
-      // Cache the rate
-      await cacheRate(fromCurrency, toCurrency, rate);
-      
-      return amount * rate;
-    } catch (error) {
-      console.error('Error fetching currency data:', error);
-      throw error;
-    }
-  }
-  ```
-
-- **Storage Integration**: Listens for changes in user preferences:
-  ```javascript
-  browserAPI.storage.onChanged.addListener(function(changes, namespace) {
-    if (changes.targetCurrency) {
-      targetCurrency = changes.targetCurrency.newValue;
-    }
-  });
-  ```
-
-### 3. Background Script (background.js)
-
-The background script handles:
-
-1. Extension initialization
-2. API requests
-3. Rate caching
-4. Message handling
-
-#### Key Implementation Details:
-
-- **Default Settings**: Sets up default settings on installation:
-  ```javascript
-  const DEFAULT_SETTINGS = {
-    targetCurrency: 'USD'
-  };
-
-  browserAPI.runtime.onInstalled.addListener(() => {
-    // Set default settings
-    browserAPI.storage.local.get(['targetCurrency', 'domainMappings']).then(result => {
-      const settings = {};
-      
-      if (!result.targetCurrency) {
-        settings.targetCurrency = DEFAULT_SETTINGS.targetCurrency;
-      }
-      
-      if (!result.domainMappings) {
-        settings.domainMappings = DEFAULT_SETTINGS.domainMappings;
-      }
-      
-      if (Object.keys(settings).length > 0) {
-        browserAPI.storage.local.set(settings);
-      }
-    });
-    
-    console.log('CurrencyMan extension installed');
-  });
-  ```
-
-- **Message Handling**: Processes messages from the content script:
-  ```javascript
-  browserAPI.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'convertCurrency') {
-      const { fromCurrency, toCurrency, amount } = request;
-      
-      // Check if we have cached rates
-      getCachedRate(fromCurrency, toCurrency)
-        .then(cachedRate => {
-          if (cachedRate !== null) {
-            sendResponse({ success: true, result: amount * cachedRate });
-            return;
-          }
-          
-          // If not cached, fetch from API
-          fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${fromCurrency.toLowerCase()}.json`)
-            .then(response => response.json())
-            .then(data => {
-              // Process and cache the rate
-              // ...
-              sendResponse({ success: true, result: amount * rate });
-            })
-            .catch(error => {
-              sendResponse({ success: false, error: error.message });
-            });
-        });
-      
-      // Return true to indicate we'll respond asynchronously
-      return true;
-    }
-  });
-  ```
-
-- **Rate Caching**: Implements a caching system to minimize API calls:
-  ```javascript
-  function cacheRate(fromCurrency, toCurrency, rate) {
-    return new Promise(resolve => {
-      chrome.storage.local.get(['rates'], function(result) {
-        const rates = result.rates || {};
-        
-        // Initialize currency object if it doesn't exist
-        if (!rates[fromCurrency.toLowerCase()]) {
-          rates[fromCurrency.toLowerCase()] = {};
-        }
-        
-        // Set the rate
-        rates[fromCurrency.toLowerCase()][toCurrency.toLowerCase()] = rate;
-        
-        // Set expiry to 24 hours from now
-        const expiry = Date.now() + (24 * 60 * 60 * 1000);
-        
-        // Save to storage
-        chrome.storage.local.set({
-          rates: rates,
-          ratesExpiry: expiry
-        }, resolve);
-      });
-    });
-  }
-  ```
-
-- **Rate Prefetching**: Proactively fetches common exchange rates:
-  ```javascript
-  async function prefetchCommonRates(baseCurrency) {
-    const commonCurrencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CNY', 'INR'];
-    
-    try {
-      const response = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseCurrency.toLowerCase()}.json`);
-      const data = await response.json();
-      
-      if (!data[baseCurrency.toLowerCase()]) {
-        throw new Error(`Currency ${baseCurrency} not found in API response`);
-      }
-      
-      const rates = data[baseCurrency.toLowerCase()];
-      
-      // Cache each rate
-      for (const currency of commonCurrencies) {
-        if (currency.toLowerCase() !== baseCurrency.toLowerCase() && rates[currency.toLowerCase()]) {
-          await cacheRate(baseCurrency, currency, rates[currency.toLowerCase()]);
-        }
-      }
-      
-      console.log(`Prefetched rates for ${baseCurrency}`);
-    } catch (error) {
-      console.error(`Error prefetching rates for ${baseCurrency}:`, error);
-    }
-  }
-  ```
-
-### 4. Popup UI (popup.html, popup.js)
-
-The popup UI provides:
-
-1. Target currency selection
-2. Usage instructions
-3. Settings persistence
-
-#### Key Implementation Details:
-
-- **UI Structure**: Organizes settings and instructions into logical sections:
-  ```html
-  <div class="section">
-    <h2 class="section-title">Currency Settings</h2>
-    <div class="form-group">
-      <label for="targetCurrency">Target Currency:</label>
-      <select id="targetCurrency">
-        <!-- Major Currencies -->
-        <option value="USD">US Dollar (USD)</option>
-        <option value="EUR">Euro (EUR)</option>
-        <!-- ... over 150 currencies ... -->
-      </select>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2 class="section-title">How to Use</h2>
-    <p>Select any text containing a currency value on a webpage, and a conversion popup will appear showing the value in your target currency.</p>
-    <p>Examples of supported formats:</p>
-    <ul>
-      <li>$10.50</li>
-      <li>EUR 100</li>
-      <li>10 GBP</li>
-      <li>¥1000</li>
-    </ul>
-  </div>
-  ```
-
-- **Settings Loading**: Loads saved settings from storage:
-  ```javascript
-  function loadSettings() {
-    browserAPI.storage.local.get(['targetCurrency', 'domainMappings']).then(result => {
-      // Set target currency
-      if (result.targetCurrency) {
-        targetCurrencySelect.value = result.targetCurrency;
-      }
-      
-      // Load domain mappings
-      if (result.domainMappings) {
-        domainMappings = result.domainMappings;
-        updateDomainMappingsUI();
-      }
-    });
-  }
-  ```
-
-- **Settings Saving**: Persists user preferences to storage:
-  ```javascript
-  function saveSettings() {
-    const settings = {
-      targetCurrency: targetCurrencySelect.value,
-      domainMappings: domainMappings
-    };
-    
-    browserAPI.storage.local.set(settings).then(() => {
-      // Show success message
-      showStatus('Settings saved!', 'success');
-      
-      // Prefetch rates for the new target currency
-      prefetchRates(settings.targetCurrency);
-    });
-  }
-  ```
-
-### 5. Styles (styles.css)
-
-The styles define the appearance of:
-
-1. Conversion popup
-2. Animations
-
-```css
-/* Styles for currency conversion popup */
-.currency-conversion-popup {
-  position: absolute;
-  z-index: 9999;
-  background-color: #333333;
-  color: #FFFFFF;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 14px;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-  max-width: 300px;
-  word-wrap: break-word;
-  animation: currencyman-fade-in 0.2s ease-in-out;
-}
-
-@keyframes currencyman-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+npm run build            # both targets, minified and zipped
+npm run build:chrome
+npm run build:firefox
+npm run build:dev        # both targets, unminified with source maps
+npm run build:dev:chrome
+npm run build:dev:firefox
+npm run clean
 ```
-
-## Data Flow
-
-1. **Initialization**:
-   - Background script sets default settings on installation
-   - Content script loads when a webpage is opened
-   - Content script retrieves user preferences from storage
-   - Content script sets up text selection event listener
-
-2. **User Interaction**:
-   - User selects text containing a currency value
-   - Content script parses the selected text for currency information
-   - If a valid currency is found, a conversion popup is created
-   - Content script converts the currency using cached rates or API
-   - Popup displays the converted value
-
-3. **Settings Changes**:
-   - User opens popup and changes target currency
-   - Popup saves settings to storage
-   - Storage change event updates the content script's target currency
-
-## API Integration
-
-The extension uses the free currency conversion API from:
-`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{currency}.json`
-
-### API Response Format:
-
-```json
-{
-  "date": "2025-03-29",
-  "usd": {
-    "eur": 0.92,
-    "gbp": 0.79,
-    "jpy": 150.36,
-    // ... more currencies
-  }
-}
-```
-
-### API Usage:
-
-1. **Request**: Fetch exchange rates for a base currency
-   ```javascript
-   fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${fromCurrency.toLowerCase()}.json`)
-   ```
-
-2. **Response Processing**: Extract the needed exchange rate
-   ```javascript
-   const data = await response.json();
-   const rates = data[fromCurrency.toLowerCase()];
-   const rate = rates[toCurrency.toLowerCase()];
-   ```
-
-3. **Caching**: Store rates to minimize API calls
-   ```javascript
-   await cacheRate(fromCurrency, toCurrency, rate);
-   ```
-
-## Performance Optimizations
-
-1. **Selective Processing**: Only processes text when explicitly selected by the user
-2. **Rate Caching**: Minimizes API calls by storing exchange rates for 24 hours
-3. **Prefetching**: Proactively fetches common exchange rates when settings change
-4. **Efficient Regex**: Uses optimized regex patterns for currency detection
-5. **Event Delegation**: Uses efficient event handling for selection and popup interactions
-
-### 6. Browser Polyfill (src/utils/browser-polyfill.js)
-
-The browser polyfill handles differences between Chrome and Firefox APIs:
-
-```javascript
-/**
- * Browser API polyfill to handle differences between Chrome and Firefox
- * 
- * This utility detects the current browser and provides a unified API
- * that works consistently across browsers.
- */
-
-const getBrowserAPI = () => {
-  // Check if we're in Firefox (browser namespace exists)
-  if (typeof browser !== 'undefined') {
-    return browser;
-  }
-  
-  // We're in Chrome or another browser that uses the chrome namespace
-  if (typeof chrome !== 'undefined') {
-    // Create a simple polyfill for the APIs we use
-    const api = { ...chrome };
-    
-    // Add Promise wrappers for callback-based APIs
-    if (chrome.storage && chrome.storage.local) {
-      const originalGet = chrome.storage.local.get;
-      api.storage = api.storage || {};
-      api.storage.local = api.storage.local || {};
-      api.storage.local.get = (keys) => new Promise((resolve) => {
-        originalGet.call(chrome.storage.local, keys, resolve);
-      });
-      
-      const originalSet = chrome.storage.local.set;
-      api.storage.local.set = (items) => new Promise((resolve) => {
-        originalSet.call(chrome.storage.local, items, resolve);
-      });
-    }
-    
-    // Add more API wrappers as needed for runtime, etc.
-    if (chrome.runtime) {
-      const originalSendMessage = chrome.runtime.sendMessage;
-      api.runtime = api.runtime || {};
-      api.runtime.sendMessage = (message) => new Promise((resolve) => {
-        originalSendMessage.call(chrome.runtime, message, resolve);
-      });
-    }
-    
-    return api;
-  }
-  
-  // Fallback for environments where neither chrome nor browser is available
-  console.warn('No browser API found. Using mock implementation.');
-  return {
-    storage: {
-      local: {
-        get: () => Promise.resolve({}),
-        set: () => Promise.resolve()
-      }
-    },
-    runtime: {
-      sendMessage: () => Promise.resolve(),
-      onMessage: { addListener: () => {} }
-    }
-  };
-};
-
-export default getBrowserAPI();
-```
-
-Key features of the browser polyfill:
-- Detects which browser is running the extension
-- Returns the native `browser` API for Firefox
-- Creates a Promise-based wrapper around Chrome's callback-based APIs
-- Provides a unified API interface that works in both browsers
-- Includes a fallback implementation for testing environments
-
-## Browser Compatibility
-
-The extension is built using Manifest V3 and modern JavaScript features, making it compatible with:
-
-- Chrome 88+
-- Firefox 109+ (with Manifest V3 support)
-- Edge 88+ (Chromium-based)
-- Opera 74+
-- Brave (latest versions)
-
-## Security Considerations
-
-1. **Content Security**: The extension only modifies the DOM appearance, not the underlying content
-2. **API Security**: Uses HTTPS for all API requests
-3. **Data Privacy**: All data is stored locally, no user data is sent to external servers
-4. **Permission Scope**: Uses minimal permissions (storage and activeTab) to respect user privacy
 
 ## Testing
 
-The extension includes several testing tools:
+Unit tests are Mocha, written as `.mjs` so Node can import `src/lib/` directly
+with no transform step.
 
-1. **test-page.html**: Contains various currency formats to test detection
-2. **api-test.html**: Tool to test the currency API directly
-3. **supported-formats.html**: Documentation of all supported currency formats
-
-For detailed instructions on testing the extension during development with unminified code, see [TESTING.md](TESTING.md).
-
-## Domain-Specific Currency Settings
-
-The extension now supports domain-specific currency settings, allowing users to specify which currency should be used for specific websites. This feature addresses the issue where currency symbols like "$" are ambiguous and could represent different currencies (e.g., USD, CAD, AUD) depending on the website.
-
-### Problem Solved
-
-Without domain-specific settings, the extension would always interpret "$" as USD, even on websites like amazon.ca where "$" represents CAD. This led to incorrect conversions when the actual currency was different from the assumed one.
-
-### Implementation Details
-
-1. **Storage Structure**: Domain mappings are stored in Chrome's local storage:
-   ```javascript
-   {
-     targetCurrency: "USD",
-     domainMappings: {
-       "amazon.ca": "CAD",
-       "amazon.co.uk": "GBP",
-       // more mappings...
-     }
-   }
-   ```
-
-2. **UI for Managing Mappings**: The popup UI includes a new section for managing domain mappings:
-   - A table displaying existing domain-currency mappings
-   - Form inputs for adding new mappings
-   - "Use Current" button to automatically fill in the current website's domain
-   - Delete buttons for removing mappings
-
-3. **Domain Detection**: The content script gets the current domain and checks if there's a mapping for it:
-   ```javascript
-   const currentDomain = window.location.hostname;
-   ```
-
-4. **Currency Detection Override**: When a currency symbol is detected, the extension checks if there's a domain-specific mapping:
-   ```javascript
-   // Check if we have a domain-specific mapping for this symbol
-   if (text === '$' && domainMappings[currentDomain]) {
-     console.log(`Using domain-specific currency for ${currentDomain}: ${domainMappings[currentDomain]}`);
-     return domainMappings[currentDomain];
-   }
-   ```
-
-5. **Real-time Updates**: Changes to domain mappings are saved to storage immediately:
-   - When adding a new mapping, it's saved to storage right away
-   - When removing a mapping, it's deleted from storage right away
-   - The content script listens for storage changes and updates its behavior accordingly
-
-### Usage
-
-1. **Adding a Domain Mapping**:
-   - Open the extension popup
-   - In the "Domain-Specific Currency Settings" section, enter a domain (e.g., "amazon.ca")
-   - Select the currency to use for that domain (e.g., "CAD")
-   - Click "Add Domain Mapping"
-
-2. **Using the Current Website's Domain**:
-   - Open the extension popup while on the website you want to add
-   - Click the "Use Current" button next to the domain input field
-   - The domain will be automatically filled in, and the extension will attempt to guess the appropriate currency based on the domain's TLD
-   - Click "Add Domain Mapping" to save the mapping
-
-3. **Removing a Domain Mapping**:
-   - Open the extension popup
-   - In the domain mappings table, click the delete button next to the mapping you want to remove
-
-4. **Automatic Application**:
-   - When visiting a website with a configured domain mapping, the extension will automatically use the specified currency for detection
-   - No additional user action is required after setting up the mapping
-
-## Build System
-
-The extension uses webpack to build separate distributions for Chrome and Firefox:
-
-1. **Manifest Merging**: During the build process, the common manifest is merged with browser-specific manifests
-2. **Output Directories**: 
-   - Chrome: `dist-chrome/`
-   - Firefox: `dist-firefox/`
-3. **Build Commands**:
-   - `npm run build:chrome`: Build for Chrome only
-   - `npm run build:firefox`: Build for Firefox only
-   - `npm run build:multi`: Build for both browsers
-4. **Watch Commands**:
-   - `npm run watch:chrome`: Watch for changes and rebuild for Chrome
-   - `npm run watch:firefox`: Watch for changes and rebuild for Firefox
-   - `npm run watch:multi`: Watch for changes and rebuild for both browsers
-
-## Automated Testing Framework
-
-The extension includes a comprehensive automated testing framework using Playwright and Jest to ensure functionality across browsers.
-
-### Testing Architecture
-
-The automated testing framework consists of the following components:
-
-1. **Test Runners**:
-   - Jest: JavaScript testing framework for running tests
-   - Playwright: Browser automation library for simulating user interactions
-
-2. **Test Structure**:
-   - **End-to-End Tests**: Test the extension's functionality in a real browser environment
-   - **Cross-Browser Tests**: Verify consistent behavior across Chrome and Firefox
-   - **Fixtures**: HTML files with various currency examples for testing
-
-3. **Helper Utilities**:
-   - **Extension Helpers**: Functions for loading the extension in browsers
-   - **Test Utilities**: Functions for simulating user interactions and verifying results
-
-### Key Components
-
-#### 1. Test Fixtures
-
-Test fixtures are HTML files containing various currency examples for testing:
-
-- **currency-examples.html**: Contains examples of different currency formats
-- **domain-specific.html**: Contains examples for testing domain-specific currency detection
-
-#### 2. Extension Helpers
-
-Functions for loading and interacting with the extension:
-
-```javascript
-async function loadExtension(browser, browserName) {
-  const extensionPath = path.join(
-    __dirname, 
-    '../../../', 
-    browserName === 'chromium' ? 'dist-chrome' : 'dist-firefox'
-  );
-  
-  let context;
-  
-  if (browserName === 'chromium') {
-    context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
-      // Chrome-specific extension loading
-      args: [
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`
-      ]
-    });
-  } else if (browserName === 'firefox') {
-    context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
-      // Firefox-specific extension loading
-      firefox: {
-        extensions: [extensionPath]
-      }
-    });
-  }
-  
-  return context;
-}
+```
+npm test
+npm run test:watch
+npm run lint
 ```
 
-#### 3. Test Utilities
+Coverage is concentrated where the risk is: `parser.test.mjs`, `format.test.mjs`
+and `rates.test.mjs`. `rates.test.mjs` injects a fake storage object and a fake
+`fetch`, so endpoint fallback, cache expiry and response validation are all
+tested offline.
 
-Functions for simulating user interactions and verifying results:
+There is no DOM test harness, and adding one would mean a new dev dependency.
+The compensating control is that anything which *can* be pure lives in `src/lib/`
+and is tested there — `position.test.mjs` in particular covers the card's
+viewport-edge and flip-above behaviour, which was previously only checkable by
+dragging a window around.
 
-```javascript
-async function selectElementText(page, selector) {
-  await page.click(selector, { clickCount: 3 }); // Triple click to select all text
-}
+Anything requiring a real browser is covered by the manual pages in
+`test/manual/`. See [TESTING.md](TESTING.md).
 
-async function waitForConversionPopup(page, timeout = 5000) {
-  return await page.waitForSelector('.currency-conversion-popup', { timeout });
-}
-```
+### Quality gates
 
-#### 4. Test Specifications
+- `.husky/pre-commit` runs `npm run lint` and `npm test`.
+- `.github/workflows/ci.yml` runs lint, tests and a full build on Node 20 and 22
+  for every push and pull request, and uploads the store packages.
 
-The test suite includes several test specifications:
+To bypass the hook in an emergency: `git commit --no-verify`.
 
-- **Extension Loading Tests**: Verify the extension loads correctly in both browsers
-- **Content Script Tests**: Verify currency detection and conversion for various formats
-- **Popup UI Tests**: Verify settings can be changed and saved
-- **Domain-Specific Settings Tests**: Verify domain mappings work correctly
-- **Cross-Browser Compatibility Tests**: Verify consistent behavior across browsers
+## Browser compatibility
 
-Example test:
+| | Chrome | Firefox |
+|---|---|---|
+| Manifest | V3 | V3 |
+| Background | `service_worker` | `scripts` |
+| API namespace | `chrome` (callbacks, wrapped) | `browser` (promises) |
+| Minimum version | 88 | 109 |
 
-```javascript
-test('Should detect and convert USD symbol', async () => {
-  // Select the USD text
-  await selectElementText(page, '#usd-symbol');
-  
-  // Wait for conversion popup to appear
-  const popup = await waitForConversionPopup(page);
-  expect(popup).toBeTruthy();
-  
-  // Verify conversion content
-  const popupText = await popup.textContent();
-  expect(popupText).toMatch(/\$10\.99\s*=\s*[\d.]+ [A-Z]{3}/);
-});
-```
+`src/utils/browser-polyfill.js` returns Firefox's `browser` namespace unchanged
+and builds a small promise facade for Chrome. It constructs a new object rather
+than spreading `chrome` and assigning into it, which would mutate the real
+namespace in place.
 
-### Technical Challenges and Solutions
+## Security notes
 
-#### 1. Extension ID Challenge
+- No `innerHTML` anywhere; every surface is built from `createElement` and
+  `textContent`. The shadow-root stylesheet is delivered through
+  `CSSStyleSheet.replaceSync` or `style.textContent`, both of which are CSS
+  sinks rather than markup sinks — the invariant is intact, not relaxed.
+- The injected card is isolated in an open shadow root, so host-page CSS cannot
+  restyle it and page scripts cannot reach it through `document.querySelector`.
+  A *closed* root was considered and rejected: it prevents no attack a page
+  could not already mount by patching `attachShadow`, and it makes the card
+  impossible to debug.
+- No inline scripts or handlers, so the default MV3 CSP is sufficient.
+- No `externally_connectable`. It previously allowed any page served from
+  `https://cdn.jsdelivr.net/*` — a public CDN hosting arbitrary packages — to
+  message the extension, with nothing listening for those messages.
+- Host permissions are limited to the two rate endpoints.
+- Nothing is transmitted anywhere except the currency code in the rate request;
+  selected text never leaves the browser.
 
-**Problem**: To access an extension's popup, we need its ID, which is dynamically generated when the extension is loaded. Playwright cannot directly navigate to `chrome://extensions` to get this ID due to security restrictions.
+## Known limitations
 
-**Solution**: For testing purposes, we use a hardcoded extension ID and focus on testing the content script functionality, which doesn't require direct access to the extension popup.
+- The content script does not declare `all_frames`, so a selection inside an
+  iframe does nothing. Enabling it would render a card clipped to the iframe's
+  box with no way to escape it, which is worse than nothing.
+- Extension pages (`chrome-extension://`, `moz-extension://`) never run content
+  scripts, so the options page's "How it works" section has to describe the
+  gesture rather than demonstrate it. The welcome page works around this by
+  importing the card module directly.
+- The hotkey is fixed at Alt+Shift+C and is handled inside the content script
+  rather than through a `commands` manifest entry, because `commands` cannot
+  reach a content script without a background round trip.
 
-#### 2. Cross-Browser Testing
+## Possible future work
 
-**Problem**: Chrome and Firefox have different ways of loading and interacting with extensions.
-
-**Solution**: We implemented browser-specific code for loading extensions and abstracted away the differences in a helper module.
-
-#### 3. Simulating User Interactions
-
-**Problem**: Testing currency detection requires simulating text selection and verifying the popup appears.
-
-**Solution**: We implemented helper functions to select text and wait for the conversion popup to appear.
-
-### Running the Tests
-
-The tests can be run using the following commands:
-
-```bash
-# Install Playwright browsers (one-time setup)
-npx playwright install
-
-# Build the extension for both browsers
-npm run build:multi
-
-# Run tests in both Chrome and Firefox (headless mode)
-npm run test:e2e
-
-# Run tests in Chrome only (headless mode)
-npm run test:e2e:chrome
-
-# Run tests in Firefox only (headless mode)
-npm run test:e2e:firefox
-
-# Run tests with visible browsers (non-headless mode)
-npm run test:e2e:visible
-
-# Run tests in Chrome only with visible browser
-npm run test:e2e:chrome:visible
-
-# Run tests in Firefox only with visible browser
-npm run test:e2e:firefox:visible
-```
-
-Headless mode runs browsers in the background without a visible UI, which is faster and better suited for automated testing environments like CI/CD pipelines or pre-commit hooks. Non-headless mode shows the browser UI during test execution, which is useful for debugging and visualizing test behavior.
-
-### Future Testing Improvements
-
-1. **Extension Popup Testing**: Implement a reliable way to test the extension popup UI directly, possibly using a specialized extension testing framework or a headless version of the popup UI.
-
-2. **API Mocking**: Add mocks for the currency API to test offline behavior and error handling.
-
-3. **Visual Regression Testing**: Add visual comparison tests to ensure the UI appears correctly across browsers.
-
-4. **Performance Testing**: Add tests to measure and ensure the extension's performance meets requirements.
-
-5. **Accessibility Testing**: Add tests to verify the extension is accessible to users with disabilities.
-
-6. **Integration with CI/CD**: Set up continuous integration to run tests automatically on code changes.
-
-7. **Test Coverage Reporting**: Add test coverage reporting to identify untested code.
-
-8. **End-to-End User Flows**: Add tests for complete user flows, from installation to daily usage.
-
-## Git Hooks with Husky
-
-The project uses Husky to run pre-commit hooks that ensure code quality before commits are made. This helps prevent broken code from being committed to the repository.
-
-### Pre-commit Hook
-
-The pre-commit hook runs the following checks:
-
-1. **Unit Tests**: Runs all unit tests to ensure the regex patterns work correctly
-2. **E2E Tests (Chrome)**: Runs the end-to-end tests in Chrome to verify extension functionality
-
-### How It Works
-
-When you attempt to commit changes, the pre-commit hook will:
-
-1. Run the unit tests with `npm test`
-2. Build the Chrome extension with `npm run build:chrome`
-3. Run the Chrome E2E tests with `npm run test:e2e:chrome`
-
-If any of these steps fail, the commit will be aborted, allowing you to fix the issues before committing.
-
-### Skipping Hooks
-
-In rare cases where you need to bypass the pre-commit hooks (not recommended for normal development), you can use:
-
-```bash
-git commit --no-verify -m "Your commit message"
-```
-
-### Setting Up Husky
-
-Husky is automatically installed when you run `npm install` due to the prepare script in package.json. If you need to manually set up Husky:
-
-```bash
-# Install Husky
-npm install --save-dev husky
-
-# Initialize Husky
-npx husky init
-```
-
-## Future Enhancements
-
-1. **Offline Mode**: Add support for working without an internet connection
-2. **Context Menu**: Add right-click options for currency conversion
-3. **Keyboard Shortcut**: Add keyboard shortcut for quick conversion
-4. **Historical Rates**: Support for historical exchange rates
-5. **Multiple Currencies**: Convert to multiple target currencies at once
-6. **Enhanced Domain Mappings**: Support for pattern matching in domain mappings (e.g., *.amazon.*)
-7. **Additional Browser Support**: Add support for Safari and other browsers
-8. **Improved Testing**: Implement the testing improvements outlined above
-9. **Accessibility Improvements**: Ensure the extension is fully accessible
-10. **Performance Optimizations**: Further optimize the extension for speed and efficiency
+- Convert every amount on a page rather than only the selection
+- User-configurable cache TTL
+- A historical-rates view
+- A pointer notch on the card (`computePopupPosition` already returns
+  `arrowOffset` for it)
+- Restrict the content script to `activeTab` injection instead of `<all_urls>`

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Welcome to CurrencyMan</title>
+    <link rel="stylesheet" href="ui/tokens.css" />
+    <link rel="stylesheet" href="ui/base.css" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <a class="cm-sr-only" href="#panel-currency">Skip to setup</a>
+
+    <header class="wl-header">
+      <p class="wl-brand">
+        <img src="icons/icon48.png" alt="" width="28" height="28" />
+        <span>CurrencyMan</span>
+      </p>
+      <button type="button" class="cm-btn cm-btn--quiet" id="skipButton">
+        Skip
+      </button>
+    </header>
+
+    <main class="wl-main">
+      <h1 class="cm-sr-only">Welcome to CurrencyMan</h1>
+
+      <!--
+        A visually-hidden step list is the accessible counterpart to the dots
+        below; the dots themselves are decorative and carry aria-hidden.
+      -->
+      <ol class="cm-sr-only" id="stepList">
+        <li data-step="1">Choose your currency</li>
+        <li data-step="2">Try selecting a price</li>
+        <li data-step="3">Finish setup</li>
+      </ol>
+
+      <nav class="wl-dots" aria-hidden="true">
+        <span class="wl-dot" data-dot="1"></span>
+        <span class="wl-dot" data-dot="2"></span>
+        <span class="wl-dot" data-dot="3"></span>
+      </nav>
+
+      <section class="wl-panel" id="panel-currency" data-panel="1">
+        <h2 tabindex="-1">Which currency do you think in?</h2>
+        <p class="wl-lead">
+          Prices you select on any page get converted into this one. You can
+          change it at any time from the toolbar.
+        </p>
+
+        <div class="wl-picker">
+          <label
+            class="cm-field__label"
+            id="welcomeTargetLabel"
+            for="welcomeTargetInput"
+            >Your currency</label
+          >
+          <div id="targetCombo"></div>
+        </div>
+
+        <p class="cm-muted" id="targetEcho" role="status"></p>
+
+        <button type="button" class="cm-btn cm-btn--primary wl-next" data-next="2">
+          Next
+        </button>
+      </section>
+
+      <section class="wl-panel" data-panel="2">
+        <h2 tabindex="-1">Try it — select a price</h2>
+        <p class="wl-lead">
+          Drag over any amount below. This is exactly what happens on a real
+          page.
+        </p>
+
+        <div class="wl-demo" id="demo">
+          <p>
+            The flight was <strong>$1,250.00</strong> return, the hotel came to
+            <strong>€49,99</strong> a night, and dinner in Tokyo ran to
+            <strong>¥8,900</strong>. A friend offered to settle up in
+            <strong>1.5 BTC</strong>, which felt excessive for a
+            <strong>£19.99</strong> taxi.
+          </p>
+        </div>
+
+        <p class="cm-muted wl-hint" id="demoHint">
+          Nothing selected yet — try dragging over one of the bold amounts.
+        </p>
+
+        <button type="button" class="cm-btn cm-btn--primary wl-next" data-next="3">
+          Next
+        </button>
+      </section>
+
+      <section class="wl-panel" data-panel="3">
+        <h2 tabindex="-1">You’re set</h2>
+        <p class="wl-lead">
+          Select a price on any page and CurrencyMan does the rest.
+        </p>
+
+        <ul class="wl-cards">
+          <li class="cm-card wl-card">
+            <h3>Pin the toolbar icon</h3>
+            <p class="cm-muted" id="pinHint">
+              Click the extensions button in your toolbar, then pin CurrencyMan
+              so it is always one click away.
+            </p>
+          </li>
+          <li class="cm-card wl-card">
+            <h3>Site rules</h3>
+            <p class="cm-muted">
+              A “$” means different things on different sites. Tell CurrencyMan
+              that amazon.ca prices are Canadian dollars and it will read them
+              that way.
+            </p>
+            <button type="button" class="cm-btn" id="openRulesButton">
+              Set up site rules
+            </button>
+          </li>
+          <li class="cm-card wl-card">
+            <h3>Everything else</h3>
+            <p class="cm-muted">
+              Change when the card appears, turn it off on particular sites, and
+              manage cached rates.
+            </p>
+            <button type="button" class="cm-btn" id="openOptionsButton">
+              Open settings
+            </button>
+          </li>
+        </ul>
+
+        <button type="button" class="cm-btn cm-btn--primary" id="doneButton">
+          Done
+        </button>
+      </section>
+    </main>
+
+    <footer class="wl-footer">
+      <span>CurrencyMan <span data-version></span></span>
+      <span aria-hidden="true">·</span>
+      <span>Rates from the free currency-api, cached for 24 hours</span>
+    </footer>
+
+    <span class="cm-sr-only" id="live" aria-live="polite" aria-atomic="true"></span>
+
+    <script src="welcome.js"></script>
+  </body>
+</html>

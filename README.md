@@ -11,31 +11,39 @@ CurrencyMan is a browser extension for Chrome and Firefox that allows you to con
 ![Promo Tile](assets/images/promo-tile.jpg)
 
 - Convert currencies by selecting text on any webpage
+- A full converter in the toolbar popup — type an amount, pick a pair, done
+- Searchable pickers over all 166 currencies the rate API supports
 - Supports multiple currency formats (symbols and codes)
-- Uses real-time exchange rates for accurate conversions
-- Customizable target currency setting
+- Uses real-time exchange rates, and says so when it has to fall back to
+  yesterday's
+- Per-site currency rules for ambiguous symbols like `$`, `¥` and `kr`
+- Choose when the conversion card appears, or switch it off per site
+- Light and dark themes, full keyboard operation, screen-reader support
 - Caches exchange rates to minimize API calls
-- Works with various currency formats and notations
 
 ## Project Structure
 
-The project is organized into the following directories:
+```
+src/
+  lib/          Pure logic: currencies, parser, formatting, rates, placement
+  background/   Service worker — owns all network access and caching
+  content/      Content script and the card it renders in a shadow root
+  popup/        Toolbar popup — the converter
+  options/      Full settings page
+  welcome/      First-run tour
+  ui/           Design tokens and shared components used by all three pages
+  manifests/    common.json plus per-browser overlays
+  utils/        Chrome/Firefox API facade and the settings store
+assets/         Icons and promotional images
+docs/           Developer and release documentation
+test/
+  unit/         Mocha tests (run by `npm test`)
+  manual/       HTML pages for hand-testing in a real browser
+tools/          Icon generator
+```
 
-- **src/**: Source code for the extension
-  - **background/**: Background script
-  - **content/**: Content script
-  - **popup/**: Popup UI
-  - **styles/**: CSS styles
-- **assets/**: Images and icons
-  - **icons/**: Extension icons
-  - **images/**: Promotional images
-- **docs/**: Documentation
-- **test/**: Test files
-  - **unit/**: Unit tests
-  - **manual/**: Manual test pages
-- **tools/**: Utility tools
-
-Each directory contains a README.md file with more information.
+The `src/lib/` modules are deliberately free of DOM and browser-API access so
+the unit tests can import them directly.
 
 ## Installation
 
@@ -57,7 +65,7 @@ Install the extension directly from your browser's store:
 
 ### Manual Installation in Firefox
 
-1. Download the latest release from the [Releases](https://github.com/yourusername/currencyman/releases) page
+1. Download the latest release from the [Releases](https://github.com/sankalpsingha/currencyman/releases) page
 2. Unzip the downloaded file to a location on your computer
 3. Open Firefox and navigate to `about:debugging#/runtime/this-firefox`
 4. Click "Load Temporary Add-on..."
@@ -73,7 +81,7 @@ For permanent installation in Firefox, see [Firefox Installation Guide](docs/FIR
 3. Build the extension:
    - For Chrome: `npm run build:chrome`
    - For Firefox: `npm run build:firefox`
-   - For both: `npm run build:multi`
+   - For both: `npm run build`
 4. Load the extension in your browser:
    - Chrome: Navigate to `chrome://extensions/`, enable "Developer mode", click "Load unpacked", and select the `dist-chrome` directory
    - Firefox: Navigate to `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on...", and select the `manifest.json` file in the `dist-firefox` directory
@@ -83,106 +91,120 @@ For permanent installation in Firefox, see [Firefox Installation Guide](docs/FIR
 ### Building the Extension
 
 ```
-# Build for Chrome
+npm run build            # Chrome and Firefox, minified and zipped
 npm run build:chrome
-
-# Build for Firefox
 npm run build:firefox
-
-# Build for both browsers
-npm run build:multi
+npm run build:dev        # Both, unminified with source maps
+npm run build:dev:chrome
+npm run build:dev:firefox
 ```
+
+Watch mode is available for each: `npm run watch`, `watch:chrome`,
+`watch:firefox`, `watch:dev`, `watch:dev:chrome`, `watch:dev:firefox`.
+
+Development builds go to `dist-dev-chrome/` and `dist-dev-firefox/`. They are
+not interchangeable — see [docs/TESTING.md](docs/TESTING.md).
 
 ### Running Tests
 
-#### Unit Tests
-
-The project includes comprehensive unit tests for the currency detection regex patterns:
-
 ```
-npm test
+npm test          # Mocha unit tests
+npm run test:watch
+npm run lint      # ESLint
 ```
 
-These tests verify that the extension can correctly identify and parse various currency formats, including:
-- Different currency symbols and codes
-- Negative values (with minus sign or parentheses)
-- Thousands separators
-- Various decimal formats
-- Edge cases and potential false positives
+The unit tests import the real modules from `src/lib/` and cover:
 
-#### End-to-End Tests
+- Currency symbols and codes, before and after the amount
+- Ambiguous symbols (`$`, `¥`, `kr`) and how domain mappings resolve them
+- Negative values, both with a minus sign and in accounting parentheses
+- Thousands separators in US, European and space-grouped formats
+- Amount formatting, including four-letter codes such as `DOGE`
+- Rate-cache expiry, inverse lookups and API fallback behaviour
+- Text that must be ignored: bare numbers, percentages, times, URLs, code
+- Card placement: viewport clamping, flipping above the selection, RTL
+- Domain normalisation and the subdomain walk-up used by site rules
+- Currency search ranking, and that every recognisable currency is selectable
 
-The project includes end-to-end tests using Playwright and Jest:
+### Pre-commit Hook
 
-```
-# Run all E2E tests (headless mode)
-npm run test:e2e
+Husky runs `npm run lint` and `npm test` before each commit. Continuous
+integration runs the same checks plus a full build on Node 20 and 22
+(`.github/workflows/ci.yml`).
 
-# Run Chrome-only E2E tests (headless mode)
-npm run test:e2e:chrome
+### Manual Testing
 
-# Run Firefox-only E2E tests (headless mode)
-npm run test:e2e:firefox
+Manual test pages are included to verify behaviour in a real browser:
 
-# Run tests with visible browsers (non-headless mode)
-npm run test:e2e:visible
+1. Build and load the extension
+2. Open `test/manual/test-page.html`
+3. Select any currency value on the page to see the conversion
 
-# Run Chrome-only tests with visible browser
-npm run test:e2e:chrome:visible
-
-# Run Firefox-only tests with visible browser
-npm run test:e2e:firefox:visible
-```
-
-Headless mode runs browsers in the background without a visible UI, which is faster and better suited for automated testing. Non-headless mode shows the browser UI during test execution, which is useful for debugging and visualizing test behavior.
-
-#### Pre-commit Hooks
-
-The project uses Husky to run tests automatically before each commit:
-
-1. Unit tests are run to verify regex patterns
-2. Chrome E2E tests are run to verify extension functionality
-
-This ensures that code changes don't break existing functionality before they're committed.
-
-#### Manual Testing
-
-Manual test pages are included to verify the extension's functionality in a browser:
-
-1. Build and install the extension
-2. Open `test/manual/test-page.html` in Chrome
-3. The page contains various currency formats to test the conversion feature
-4. Select any currency value on the page to see the conversion
-
-### Watch Mode (for development)
-
-```
-# Watch for Chrome
-npm run watch:chrome
-
-# Watch for Firefox
-npm run watch:firefox
-
-# Watch for both browsers
-npm run watch:multi
-```
+`test/manual/positioning.html` covers the harder cases: prices at every viewport
+edge, inside scroll containers and transformed ancestors, right-to-left text,
+and a section of deliberately hostile page CSS that the card must ignore.
 
 ## Usage
 
 1. Browse any webpage with currency values
 2. Select any text containing a currency value (e.g., "$10.50", "EUR 100", "10 GBP")
-3. A popup will appear showing the converted value in your preferred currency
-4. Click the extension icon in the toolbar to open the settings panel
-5. In the settings panel, you can:
+3. A card appears showing the converted value, the rate used, and how fresh it is
+4. Click the extension icon for a full converter — type any amount and pick any
+   pair, without needing a price on a page at all
+5. Open the settings page (the gear in the popup) to:
    - Change your target currency
-   - Save your preferences
+   - Add per-site currency rules, so ambiguous symbols resolve correctly
+   - Choose when the card appears, or turn it off for particular sites
+   - Inspect and refresh the cached exchange rates
+
+The card itself can convert to another currency on the spot, copy the result,
+and switch the extension off for the current site.
+
+### Site currency rules
+
+Some symbols mean different things on different sites: `$` is used by the US,
+Canada, Australia, Argentina and others, `¥` by Japan and China, `£` by Britain
+and Egypt, and `kr` by Sweden, Norway and Denmark. Map a domain to a currency
+and CurrencyMan will prefer it whenever it sees an ambiguous symbol there — so
+`$19.99` on a Canadian store reads as CAD. Rules apply to subdomains too, so
+`example.com` also covers `shop.example.com`.
+
+The quickest way to add one is from the toolbar popup while you are on the site:
+it offers a rule for the current domain in one click, with the currency already
+guessed from the top-level domain. The settings page manages the full list.
+
+The picker lists only the currencies that share a symbol with another, because
+those are the only ones a rule can change. A currency with a symbol of its own —
+`₹` is always the rupee — never needs one.
+
+### When the card appears
+
+By default it appears whenever you select a price. If that is too eager, the
+settings page can require a modifier key while selecting, or a shortcut
+(Alt+Shift+C) after selecting. You can also switch the extension off for
+individual sites — from the settings page, or straight from the card.
+
+### When rates cannot be refreshed
+
+Rates are cached for 24 hours. If the cache has expired and the network is
+unreachable, CurrencyMan uses the expired rates rather than failing, and says so
+on the card ("rates from yesterday") and in the popup.
 
 ## API Information
 
-This extension uses the free currency conversion API from:
-`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{currency}.json`
+Exchange rates come from the free
+[@fawazahmed0/currency-api](https://github.com/fawazahmed0/exchange-api):
 
-The API provides real-time exchange rates for various currencies.
+```
+https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{currency}.json
+https://latest.currency-api.pages.dev/v1/currencies/{currency}.json   (fallback)
+```
+
+Requests are made only by the background service worker — never by the content
+script, whose cross-origin requests would be subject to the host page's content
+security policy. One request returns every rate for a base currency, and the
+whole table is cached for 24 hours, so changing your target currency costs no
+extra requests.
 
 ## Troubleshooting
 
@@ -206,12 +228,12 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
-Before submitting your PR, please make sure all tests pass:
+Before submitting your PR, please make sure lint and tests pass:
 
 ```
-npm test
+npm run lint && npm test
 ```
 
 ## License
 
-This project is open source and available for personal and commercial use.
+Released under the [ISC License](LICENSE).

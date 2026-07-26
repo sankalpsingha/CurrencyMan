@@ -1,617 +1,381 @@
-// Import browser polyfill
+// Content script: watches text selections and shows the conversion card.
+//
+// Orchestration only. Parsing lives in src/lib/parser.mjs, wording in
+// src/lib/conversion-view.mjs, placement maths in src/lib/position.mjs, and all
+// networking in the background worker — a cross-origin fetch made from here
+// would be subject to the host page's CSP and fails outright on sites that lock
+// down connect-src.
 import browserAPI from '../utils/browser-polyfill.js';
+import { DEFAULTS, applyChanges, saveSettings } from '../utils/settings.js';
+import { parseCurrencyFromText } from '../lib/parser.mjs';
+import { isAmbiguousSymbol } from '../lib/currencies.mjs';
+import { isDomainDisabled, findMappingDomain } from '../lib/domains.mjs';
+import { isHotkey, shouldTrigger } from '../lib/trigger.mjs';
+import { resolveTheme } from '../lib/theme.mjs';
+import { buildConversionView, buildErrorView } from '../lib/conversion-view.mjs';
+import { createCard } from './card.js';
+import { readSelection } from './selection.js';
 
-// Currency regex patterns
-const CURRENCY_SYMBOLS = {
-  // Major currency symbols
-  'USD': '$',
-  'EUR': '€',
-  'GBP': '£',
-  'JPY': '¥',
-  'INR': '₹',
-  'CNY': '¥',
-  'AUD': 'A$',
-  'CAD': 'C$',
-  'CHF': 'Fr',
-  'HKD': 'HK$',
-  'SGD': 'S$',
-  'NZD': 'NZ$',
-  'ZAR': 'R',
-  'RUB': '₽',
-  'KRW': '₩',
-  'THB': '฿',
-  'MXN': 'Mex$',
-  'BRL': 'R$',
-  'PLN': 'zł',
-  'SEK': 'kr',
-  'NOK': 'kr',
-  'DKK': 'kr',
-  'ILS': '₪',
-  'TRY': '₺',
-  'SAR': '﷼',
-  'AED': 'د.إ',
-  'PHP': '₱',
-  'CZK': 'Kč',
-  'IDR': 'Rp',
-  'MYR': 'RM',
-  'HUF': 'Ft',
-  'CLP': 'CLP$',
-  'TWD': 'NT$',
-  'ARS': '$',
-  'COP': 'COL$',
-  'PEN': 'S/',
-  'VND': '₫',
-  'UAH': '₴',
-  'EGP': 'E£',
-  'CRC': '₡',
-  'QAR': 'QR',
-  'NGN': '₦',
-  'MAD': 'MAD',
-  'KWD': 'KD',
-  'BHD': 'BD',
-  'OMR': 'OMR',
-  'JOD': 'JD',
-  'DZD': 'DA',
-  'TND': 'DT',
-  'LBP': 'L£',
-  'PKR': '₨',
-  'BDT': '৳',
-  'KES': 'KSh',
-  'GHS': 'GH₵',
-  'UGX': 'USh',
-  'TZS': 'TSh',
-  'RWF': 'RF',
-  'ETB': 'Br',
-  'XAF': 'FCFA',
-  'XOF': 'CFA',
-  'XPF': 'CFPF',
-  'BTC': '₿',
-  'ETH': 'Ξ',
-  'LTC': 'Ł',
-  'XRP': 'XRP',
-  'DOGE': 'Ð',
-  'USDT': '₮',
-  'BNB': 'BNB',
-  'SOL': 'SOL',
-  'ADA': 'ADA',
-  'DOT': 'DOT',
-  'TRX': 'TRX'
-};
+const settings = { ...DEFAULTS };
+const currentDomain = window.location.hostname;
 
-// Create a list of currency codes
-const CURRENCY_CODES = Object.keys(CURRENCY_SYMBOLS);
-const SYMBOLS = Object.values(CURRENCY_SYMBOLS);
+// Recomputed whenever settings change rather than per event: this is the first
+// gate on a handler that runs on every mouseup on every page.
+let disabledHere = false;
 
-// Store user's preferred currency and domain mappings
-let targetCurrency = 'USD';
-let domainMappings = {};
-let currentDomain = window.location.hostname;
+// The card currently on screen, plus the controller that detaches all of its
+// listeners at once. One reference is what stops each selection leaking another
+// document-level handler.
+let active = null;
 
-// Initialize the extension
 function init() {
-  // Get user's preferred currency and domain mappings from storage
-  browserAPI.storage.local.get(['targetCurrency', 'domainMappings']).then(result => {
-    if (result.targetCurrency) {
-      targetCurrency = result.targetCurrency;
-    }
-    
-    if (result.domainMappings) {
-      domainMappings = result.domainMappings;
-    }
-    
-    // Set up the selection handler
-    document.addEventListener('mouseup', handleTextSelection);
-  });
+  // Listeners are attached before settings load, deliberately: a rejected
+  // storage read used to leave the page with no selection handler at all and
+  // nothing to say why. The defaults above are perfectly usable.
+  document.addEventListener('mouseup', handlePointerSelection);
+  document.addEventListener('keydown', handleHotkey, true);
 
-  // Listen for changes in storage
-  browserAPI.storage.onChanged.addListener(function(changes, namespace) {
-    if (changes.targetCurrency) {
-      targetCurrency = changes.targetCurrency.newValue;
-    }
-    
-    if (changes.domainMappings) {
-      domainMappings = changes.domainMappings.newValue;
-    }
-  });
-}
-
-// Handle text selection
-function handleTextSelection() {
-  // Remove any existing conversion popups
-  removeConversionPopups();
-  
-  // Get the selected text
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.toString().trim() === '') {
-    return;
-  }
-  
-  const selectedText = selection.toString().trim();
-  
-  // Try to parse the currency from the selected text
-  const currencyInfo = parseCurrencyFromText(selectedText);
-  
-  if (currencyInfo) {
-    // Show conversion popup
-    showConversionPopup(currencyInfo.currencyCode, currencyInfo.value, selection);
-  }
-}
-
-// Parse currency from text
-function parseCurrencyFromText(text) {
-  // Skip URLs and programming contexts
-  if (text.includes('://') || text.includes('=') || text.includes('function') || text.includes('const ')) {
-    return null;
-  }
-  
-  // Skip standalone numbers without currency indicators
-  if (/^\s*-?[\d,]+(\.\d+)?\s*$/.test(text)) {
-    return null;
-  }
-  
-  // Skip time formats
-  if (/\d+:\d+\s*(am|pm|AM|PM)?/.test(text)) {
-    return null;
-  }
-  
-  // Pre-validate: Does the text contain any known currency symbol or code AND a number?
-  // Only proceed if there's a clear currency indicator and a numeric value present.
-  const containsCurrencySymbol = SYMBOLS.some(symbol => text.includes(symbol));
-  const containsCurrencyCode = CURRENCY_CODES.some(code => 
-    new RegExp(`\\b${code}\\b`, 'i').test(text) // Check for whole word code
-  );
-  const containsNumber = /[\d]/.test(text); // Check if text contains any digit
-
-  // If the text doesn't contain both a currency indicator AND a number, return null
-  if (!containsNumber || (!containsCurrencySymbol && !containsCurrencyCode)) {
-    return null;
-  }
-  
-  // Try to match currency code or symbol followed by number
-  // e.g., $10, EUR 100, etc.
-  // Ensure the number part is captured correctly, handling potential negative signs
-  let match = text.match(new RegExp(`(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*(-?[\\d,]+(?:\\.\\d+)?)`, 'i'));
-  
-  if (match) {
-    const value = normalizeAndParseFloat(match[2]);
-    if (isNaN(value)) return null; // Skip if parsing failed
-    const currencyInput1 = match[1];
-    return {
-      currencyCode: getCurrencyCode(currencyInput1),
-      value: value
-    };
-  }
-  
-  // Try to match number followed by currency code or symbol
-  // e.g., 10$, 100 EUR, etc.
-  // Ensure the number part is captured correctly, handling potential negative signs
-  match = text.match(new RegExp(`(-?[\\d,]+(?:\\.\\d+)?)\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)`, 'i'));
-  
-  if (match) {
-    const value = normalizeAndParseFloat(match[1]);
-    if (isNaN(value)) return null; // Skip if parsing failed
-    const currencyInput2 = match[2];
-   
-    return {
-      currencyCode: getCurrencyCode(currencyInput2), // Corrected index from 3 to 2
-      value: value
-    };
-  }
-  
-  // Try to match parentheses for negative values (accounting style)
-  // e.g., ($10.99), (€10.99), etc.
-  match = text.match(new RegExp(`\\(\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*([\\d,]+(?:\\.\\d+)?)\\s*\\)`, 'i'));
-  
-  if (match) {
-    const value = normalizeAndParseFloat(match[2]);
-    if (isNaN(value)) return null; // Skip if parsing failed
-    const currencyInput3 = match[1];
-   
-    return {
-      currencyCode: getCurrencyCode(currencyInput3),
-      value: -value // Negative value
-    };
-  }
-  
-  // Try to match parentheses for negative with currency after
-  // e.g., (10.99$), (10.99 EUR), etc.
-  match = text.match(new RegExp(`\\(\\s*([\\d,]+(?:\\.\\d+)?)\\s*(${SYMBOLS.map(s => s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')}|\\b(?:${CURRENCY_CODES.join('|')})\\b)\\s*\\)`, 'i'));
-  
-  if (match) {
-    const value = normalizeAndParseFloat(match[1]);
-    if (isNaN(value)) return null; // Skip if parsing failed
-    const currencyInput4 = match[2];
-    return {
-      currencyCode: getCurrencyCode(currencyInput4), // Corrected index from 3 to 2
-      value: -value // Negative value
-    };
-  }
-  
-  return null;
-}
-
-// Normalize number string before parsing to handle different decimal/thousands separators
-function normalizeAndParseFloat(numberString) {
-  // Remove leading/trailing whitespace
-  numberString = numberString.trim();
-
-  // Check if the string contains both '.' and ','
-  const hasPeriod = numberString.includes('.');
-  const hasComma = numberString.includes(',');
-
-  let normalizedString;
-
-  if (hasPeriod && hasComma) {
-    // Ambiguous case: Assume the last separator is the decimal one
-    const lastPeriodIndex = numberString.lastIndexOf('.');
-    const lastCommaIndex = numberString.lastIndexOf(',');
-
-    if (lastCommaIndex > lastPeriodIndex) {
-      // Comma is likely decimal (e.g., 1.234,56) -> remove periods, replace comma with period
-      normalizedString = numberString.replace(/\./g, '').replace(',', '.');
-    } else {
-      // Period is likely decimal (e.g., 1,234.56) -> remove commas
-      normalizedString = numberString.replace(/,/g, '');
-    }
-  } else if (hasComma) {
-    // Only comma present. Check if multiple commas exist.
-    const commaCount = (numberString.match(/,/g) || []).length;
-    if (commaCount > 1 && numberString.lastIndexOf(',') < numberString.length - 3) {
-        // Multiple commas, and the last one is NOT near the end (likely thousands separators, e.g., 1,234,567) -> remove commas
-        normalizedString = numberString.replace(/,/g, '');
-    } else {
-        // Single comma, or multiple commas with the last one acting as decimal (e.g., 1,234.56 or 76,95) -> remove thousands (.), replace decimal (,)
-        normalizedString = numberString.replace(/\./g, '').replace(',', '.');
-    }
-  } else if (hasPeriod) {
-     // Only period present. Check if multiple periods exist.
-     const periodCount = (numberString.match(/\./g) || []).length;
-     if (periodCount > 1 && numberString.lastIndexOf('.') < numberString.length - 3) {
-        // Multiple periods, and the last one is NOT near the end (likely thousands separators, e.g., 1.234.567) -> remove periods
-         normalizedString = numberString.replace(/\./g, '');
-     } else if (periodCount > 1) {
-        // Multiple periods with the last one as decimal (e.g. 1.234.56) -> remove all but last period
-        const lastPeriodIndex = numberString.lastIndexOf('.');
-        normalizedString = numberString.substring(0, lastPeriodIndex).replace(/\./g, '') + '.' + numberString.substring(lastPeriodIndex + 1);
-     }
-      else {
-        // Single period, treat as decimal -> standard format, remove potential commas
-        normalizedString = numberString.replace(/,/g, '');
-     }
-  } else {
-    // No separator, standard format (e.g., 1234) -> remove potential commas
-    normalizedString = numberString.replace(/,/g, '');
-  }
-
-  // Remove any remaining non-numeric characters except the decimal point and potential negative sign at the beginning
-  // Allow negative sign only at the start
-  normalizedString = normalizedString.replace(/(?!^)-/g, ''); // Remove '-' not at the start
-  normalizedString = normalizedString.replace(/[^\d.-]/g, ''); // Remove other non-numeric chars
-
-
-  // Final check for validity before parsing
-  const parsedValue = parseFloat(normalizedString);
-  if (isNaN(parsedValue)) {
-      console.warn(`Could not parse normalized number: "${normalizedString}" (original: "${numberString}")`);
-      return NaN; // Return NaN if parsing still fails
-  }
-
-  return parsedValue;
-}
-
-function getMappingDomain(domain) {
-    // Progressively remove the subdomain until a mapping is found
-    while (domain) {
-        if (domain in domainMappings) {
-            return domain;
-        }
-        const nextDot = domain.indexOf('.');
-        // Exit the loop if no more subdomains exist
-        if (nextDot === -1) {
-            break;
-        }
-        // Remove the subdomain
-        domain = domain.substring(nextDot + 1);
-    }
-    return null;
-}
-
-// Get currency code from symbol or code
-function getCurrencyCode(text) {
-  // More robust check for invalid input (null, undefined, or not a string)
-  if (text == null || typeof text !== 'string') { 
-    console.warn('getCurrencyCode received invalid input:', text);
-    return 'USD'; // Default to USD if input is invalid
-  }
-  
-  text = text.trim().toUpperCase();
-  
-  // If it's already a currency code
-  if (CURRENCY_CODES.includes(text)) {
-    return text;
-  }
-  
-  // Find the currency code for the symbol
-  for (const [code, symbol] of Object.entries(CURRENCY_SYMBOLS)) {
-    if (text === symbol) {
-      // Check if we have a domain-specific mapping for this symbol
-      let mappingDomain;
-      if (text === '$' && (mappingDomain = getMappingDomain(currentDomain))) {
-        return domainMappings[mappingDomain];
+  browserAPI.storage.local.get(Object.keys(DEFAULTS)).then(stored => {
+    for (const key of Object.keys(DEFAULTS)) {
+      if (stored[key] !== undefined && stored[key] !== null) {
+        settings[key] = stored[key];
       }
-      return code;
     }
-  }
-  
-  // Default to USD if we can't determine the currency
-  return 'USD';
-}
+    refreshDerived();
+  }).catch(error => {
+    console.error('CurrencyMan: could not read settings, using defaults', error);
+  });
 
-// Show conversion popup
-function showConversionPopup(fromCurrency, amount, selection) {
-  // Create popup
-  const popup = document.createElement('div');
-  popup.className = 'currency-conversion-popup';
-  popup.textContent = 'Loading...';
-  
-  // Position the popup near the selection
-  const range = selection.getRangeAt(0);
-  const rect = range.getBoundingClientRect();
-  popup.style.position = 'absolute';
-  popup.style.left = `${rect.left + window.scrollX}px`;
-  popup.style.top = `${rect.bottom + window.scrollY + 5}px`;
-  popup.style.backgroundColor = '#333333';
-  popup.style.color = '#FFFFFF';
-  popup.style.padding = '5px 15px';
-  popup.style.borderRadius = '4px';
-  popup.style.boxShadow = '0 2px 5px rgba(0, 0, 0, 0.2)';
-  popup.style.zIndex = '9999';
-  popup.style.fontSize = '14px';
-  popup.style.minWidth = '200px'; // Ensure minimum width for the popup
-  
-  // Add close button
-  const closeButton = document.createElement('span');
-  closeButton.textContent = '×';
-  closeButton.style.position = 'absolute';
-  closeButton.style.top = '5px';
-  closeButton.style.right = '8px';
-  closeButton.style.cursor = 'pointer';
-  closeButton.style.fontSize = '18px';
-  closeButton.style.fontWeight = 'bold';
-  closeButton.style.width = '18px';
-  closeButton.style.height = '18px';
-  closeButton.style.lineHeight = '18px';
-  closeButton.style.textAlign = 'center';
-  closeButton.style.borderRadius = '50%';
-  closeButton.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
-  closeButton.style.padding = '0';
-  closeButton.style.zIndex = '10000'; // Ensure it's above other content
-  closeButton.addEventListener('click', () => popup.remove());
-  closeButton.addEventListener('mouseover', () => {
-    closeButton.style.backgroundColor = 'rgba(255, 255, 255, 0.4)';
-  });
-  closeButton.addEventListener('mouseout', () => {
-    closeButton.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
-  });
-  popup.appendChild(closeButton);
-  
-  document.body.appendChild(popup);
-  
-  // Convert the currency
-  convertCurrency(fromCurrency, targetCurrency, amount)
-    .then(convertedValue => {
-      if (popup.parentNode) { // Check if popup still exists
-        // Format the original amount using proper locale and currency formatting
-        const formattedOriginalAmount = amount.toLocaleString(getLocaleForCurrency(fromCurrency), {
-          style: 'currency',
-          currency: fromCurrency
-        });
-        
-        // Format the converted amount using proper locale and currency formatting
-        const formattedConvertedValue = convertedValue.toLocaleString(getLocaleForCurrency(targetCurrency), {
-          style: 'currency',
-          currency: targetCurrency
-        });
-        
-        // Create the main content
-        popup.textContent = '';
-        
-        // Check if we're using a domain-specific mapping for this domain
-        const mappingDomain = getMappingDomain(currentDomain);
-        if (mappingDomain && fromCurrency === domainMappings[mappingDomain]) {
-          const mappingBadge = document.createElement('div');
-          mappingBadge.textContent = `Using ${fromCurrency} for ${mappingDomain}`;
-          mappingBadge.style.fontSize = '10px';
-          mappingBadge.style.color = '#8aff8a';
-          mappingBadge.style.marginBottom = '5px';
-          mappingBadge.style.fontStyle = 'italic';
-          popup.appendChild(mappingBadge);
-        }
-        
-        // Add the conversion text
-        const conversionText = document.createElement('div');
-        conversionText.textContent = `${formattedOriginalAmount} = ${formattedConvertedValue}`;
-        conversionText.style.fontWeight = 'bold';
-        conversionText.style.paddingRight = '20px'; // Add padding to prevent overlap with close button
-        popup.appendChild(conversionText);
-        
-        // Re-add the close button
-        popup.appendChild(closeButton);
-      }
-    })
-    .catch(error => {
-      if (popup.parentNode) { // Check if popup still exists
-        popup.textContent = `Error: Could not convert currency`;
-        popup.appendChild(closeButton); // Re-add the close button
-        console.error('Currency conversion error:', error);
+  // Follow the OS while the setting is 'system'.
+  if (typeof matchMedia === 'function') {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (active) {
+        active.card.setTheme(effectiveTheme());
       }
     });
-    
-  // Close popup when clicking outside
-  document.addEventListener('mousedown', function closePopupOnClickOutside(e) {
-    if (!popup.contains(e.target)) {
-      popup.remove();
-      document.removeEventListener('mousedown', closePopupOnClickOutside);
+  }
+
+  browserAPI.storage.onChanged.addListener((changes, areaName) => {
+    // The event fires for every storage area; this extension only writes local.
+    if (areaName !== 'local') {
+      return;
+    }
+
+    if (applyChanges(settings, changes)) {
+      refreshDerived();
+      if (disabledHere) {
+        dismiss();
+      }
     }
   });
 }
 
-// Remove all conversion popups
-function removeConversionPopups() {
-  const popups = document.querySelectorAll('.currency-conversion-popup');
-  popups.forEach(popup => popup.remove());
+function refreshDerived() {
+  disabledHere = isDomainDisabled(currentDomain, settings.disabledDomains);
+
+  // A card already on screen should re-theme in place rather than waiting for
+  // the next selection.
+  if (active) {
+    active.card.setTheme(effectiveTheme());
+  }
 }
 
-// Convert currency using the API
-async function convertCurrency(fromCurrency, toCurrency, amount) {
-  // Check if we have cached rates
-  const cachedRate = await getCachedRate(fromCurrency, toCurrency);
-  if (cachedRate !== null) {
-    return amount * cachedRate;
+/** The scheme the card should render in right now. */
+function effectiveTheme() {
+  const prefersDark = typeof matchMedia === 'function' &&
+    matchMedia('(prefers-color-scheme: dark)').matches;
+  return resolveTheme(settings.theme, prefersDark);
+}
+
+/* Triggering ---------------------------------------------------------- */
+
+/**
+ * Did this event come from the card's own UI?
+ *
+ * `mouseup` fires *before* `click`, so without this guard pressing any control
+ * on the card tore it down and rebuilt it from the still-live page selection
+ * before that control's click handler could run. Every button in the action row
+ * — close, Copy, Set default, Off here — was unreachable by mouse, and closing
+ * looked like the card reopening itself.
+ *
+ * `containsEvent` walks the composed path rather than calling `contains`, which
+ * reports false for an event retargeted out of the shadow root.
+ */
+function isInsideCard(event) {
+  return Boolean(active) && active.card.containsEvent(event);
+}
+
+function handlePointerSelection(event) {
+  if (isInsideCard(event)) {
+    return;
   }
-  
-  // If not cached, fetch from API
-  try {
-    const response = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${fromCurrency.toLowerCase()}.json`);
-    const data = await response.json();
-    
-    if (!data[fromCurrency.toLowerCase()]) {
-      throw new Error(`Currency ${fromCurrency} not found in API response`);
+
+  dismiss();
+
+  if (disabledHere || !shouldTrigger(event, settings)) {
+    return;
+  }
+
+  convertSelection();
+}
+
+function handleHotkey(event) {
+  if (disabledHere || isInsideCard(event) || !isHotkey(event, settings)) {
+    return;
+  }
+
+  event.preventDefault();
+  dismiss();
+  convertSelection({ focus: true });
+}
+
+function convertSelection({ focus = false } = {}) {
+  const selection = readSelection();
+  if (!selection) {
+    return;
+  }
+
+  const mappingDomain = findMappingDomain(currentDomain, settings.domainMappings);
+  const preferredCurrency = mappingDomain ? settings.domainMappings[mappingDomain] : undefined;
+
+  const currencyInfo = parseCurrencyFromText(selection.text, { preferredCurrency });
+  if (!currencyInfo) {
+    return;
+  }
+
+  // Only report the mapping when it actually changed the outcome — i.e. the
+  // symbol was ambiguous and the mapping picked the winner.
+  const usedMapping = Boolean(preferredCurrency) &&
+    currencyInfo.currencyCode === preferredCurrency &&
+    isAmbiguousSymbol(currencyInfo.symbol);
+
+  showCard(currencyInfo, selection, usedMapping ? mappingDomain : null, focus);
+}
+
+/* Card lifecycle ------------------------------------------------------ */
+
+function dismiss() {
+  if (!active) {
+    return;
+  }
+
+  const { controller, card, restoreFocus } = active;
+  active = null;
+
+  controller.abort();
+  card.destroy();
+
+  if (restoreFocus && restoreFocus.isConnected) {
+    restoreFocus.focus();
+  }
+}
+
+function showCard(currencyInfo, selection, mappingDomain, focusOnOpen) {
+  const { currencyCode: fromCurrency, value: amount } = currencyInfo;
+
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  // Target for this card only, until the page is reloaded. A deliberate
+  // "Set default" writes it through to storage.
+  let sessionTarget = settings.targetCurrency;
+  let switched = false;
+  let requestSeq = 0;
+  let failures = 0;
+
+  const card = createCard({
+    getAnchorRect: selection.getRect,
+    rtl: selection.rtl,
+    handlers: {
+      close: dismiss,
+      copy: copyResult,
+      targetChange: code => {
+        sessionTarget = code;
+        switched = true;
+        request();
+      },
+      setDefault: () => {
+        saveSettings({ targetCurrency: sessionTarget })
+          .catch(error => console.error('CurrencyMan: could not save the target currency', error));
+        switched = false;
+        request();
+      },
+      disableSite: () => {
+        const next = [...new Set([...settings.disabledDomains, currentDomain])];
+        saveSettings({ disabledDomains: next })
+          .catch(error => console.error('CurrencyMan: could not disable this site', error));
+        dismiss();
+      }
     }
-    
-    const rates = data[fromCurrency.toLowerCase()];
-    const rate = rates[toCurrency.toLowerCase()];
-    
-    if (!rate) {
-      throw new Error(`Exchange rate for ${toCurrency} not found`);
+  });
+
+  card.setTheme(effectiveTheme());
+
+  active = { controller, card, restoreFocus: focusOnOpen ? document.activeElement : null };
+
+  // Every dismissal path hangs off the one controller, so nothing outlives the
+  // card no matter which of them fires.
+  document.addEventListener('mousedown', event => {
+    // composedPath, not contains: an event inside a shadow tree is retargeted,
+    // so contains() reports false for the card's own controls.
+    if (!card.containsEvent(event)) {
+      dismiss();
     }
-    
-    // Cache the rate
-    await cacheRate(fromCurrency, toCurrency, rate);
-    
-    return amount * rate;
-  } catch (error) {
-    console.error('Error fetching currency data:', error);
-    throw error;
-  }
-}
+  }, { signal });
 
-// Get cached exchange rate
-async function getCachedRate(fromCurrency, toCurrency) {
-  const result = await browserAPI.storage.local.get(['rates', 'ratesExpiry']);
-  const now = Date.now();
-  const rates = result.rates || {};
-  const expiry = result.ratesExpiry || 0;
-  
-  // Check if cache is expired (24 hours)
-  if (now > expiry) {
-    return null;
-  }
-  
-  // Check if we have the rate cached
-  const fromRates = rates[fromCurrency.toLowerCase()];
-  if (fromRates && fromRates[toCurrency.toLowerCase()]) {
-    return fromRates[toCurrency.toLowerCase()];
-  } else {
-    return null;
-  }
-}
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      dismiss();
+    }
+  }, { signal });
 
-// Get locale for currency
-function getLocaleForCurrency(currencyCode) {
-  // Map of currency codes to their most common locales
-  const currencyLocaleMap = {
-    'USD': 'en-US',
-    'EUR': 'de-DE',
-    'GBP': 'en-GB',
-    'JPY': 'ja-JP',
-    'CNY': 'zh-CN',
-    'INR': 'en-IN',
-    'AUD': 'en-AU',
-    'CAD': 'en-CA',
-    'CHF': 'de-CH',
-    'HKD': 'zh-HK',
-    'SGD': 'zh-SG',
-    'NZD': 'en-NZ',
-    'ZAR': 'en-ZA',
-    'RUB': 'ru-RU',
-    'KRW': 'ko-KR',
-    'THB': 'th-TH',
-    'MXN': 'es-MX',
-    'BRL': 'pt-BR',
-    'PLN': 'pl-PL',
-    'SEK': 'sv-SE',
-    'NOK': 'no-NO',
-    'DKK': 'da-DK',
-    'ILS': 'he-IL',
-    'TRY': 'tr-TR',
-    'SAR': 'ar-SA',
-    'AED': 'ar-AE',
-    'PHP': 'en-PH',
-    'CZK': 'cs-CZ',
-    'IDR': 'id-ID',
-    'MYR': 'ms-MY',
-    'HUF': 'hu-HU',
-    'CLP': 'es-CL',
-    'TWD': 'zh-TW',
-    'ARS': 'es-AR',
-    'COP': 'es-CO',
-    'PEN': 'es-PE',
-    'VND': 'vi-VN',
-    'UAH': 'uk-UA',
-    'EGP': 'ar-EG',
-    'CRC': 'es-CR',
-    'QAR': 'ar-QA',
-    'NGN': 'en-NG',
-    'MAD': 'ar-MA',
-    'KWD': 'ar-KW',
-    'BHD': 'ar-BH',
-    'OMR': 'ar-OM',
-    'JOD': 'ar-JO',
-    'DZD': 'ar-DZ',
-    'TND': 'ar-TN',
-    'LBP': 'ar-LB',
-    'PKR': 'ur-PK',
-    'BDT': 'bn-BD',
-    'KES': 'sw-KE',
-    'GHS': 'en-GH',
-    'UGX': 'en-UG',
-    'TZS': 'sw-TZ',
-    'RWF': 'rw-RW',
-    'ETB': 'am-ET',
-    'XAF': 'fr-CM',
-    'XOF': 'fr-SN',
-    'XPF': 'fr-PF'
+  // Re-anchor while the page moves under the card. Capture is what makes this
+  // fire for nested scroll containers, not just the document.
+  let frame = 0;
+  const scheduleReflow = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (active && !card.reflow({ correct: false })) {
+        dismiss();
+      }
+    });
   };
-  
-  // Return the locale for the currency code, or default to 'en-US' if not found
-  return currencyLocaleMap[currencyCode] || 'en-US';
-}
 
-// Cache exchange rate
-async function cacheRate(fromCurrency, toCurrency, rate) {
-  const result = await browserAPI.storage.local.get(['rates']);
-  const rates = result.rates || {};
-  
-  // Initialize currency object if it doesn't exist
-  if (!rates[fromCurrency.toLowerCase()]) {
-    rates[fromCurrency.toLowerCase()] = {};
+  window.addEventListener('scroll', scheduleReflow, { signal, capture: true, passive: true });
+  window.addEventListener('resize', scheduleReflow, { signal, passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('scroll', scheduleReflow, { signal, passive: true });
+    window.visualViewport.addEventListener('resize', scheduleReflow, { signal, passive: true });
   }
-  
-  // Set the rate
-  rates[fromCurrency.toLowerCase()][toCurrency.toLowerCase()] = rate;
-  
-  // Set expiry to 24 hours from now
-  const expiry = Date.now() + (24 * 60 * 60 * 1000);
-  
-  // Save to storage
-  return browserAPI.storage.local.set({
-    rates: rates,
-    ratesExpiry: expiry
-  });
+
+  installTabEntry(card, signal);
+
+  card.mount();
+
+  if (focusOnOpen) {
+    card.focusCard();
+  }
+
+  function request() {
+    const seq = ++requestSeq;
+    card.renderLoading();
+
+    requestConversion(fromCurrency, sessionTarget, amount)
+      .then(({ result, rate, staleSince }) => {
+        // A cold fetch for a new base can take seconds, so a response for a
+        // superseded target must not overwrite a newer one.
+        if (seq !== requestSeq || !active) {
+          return;
+        }
+
+        failures = 0;
+        card.renderResult(
+          buildConversionView({
+            amount,
+            fromCurrency,
+            toCurrency: sessionTarget,
+            value: result,
+            rate,
+            staleSince,
+            mappingDomain
+          }),
+          { targetCurrency: sessionTarget, canSetDefault: switched }
+        );
+      })
+      .catch(error => {
+        if (seq !== requestSeq || !active) {
+          return;
+        }
+        failures += 1;
+        card.renderError(buildErrorView(failures), { onRetry: request });
+        console.error('CurrencyMan: conversion failed', error);
+      });
+  }
+
+  request();
 }
 
-// Initialize when the DOM is fully loaded
+/**
+ * Let a keyboard user reach the card without stealing focus from the page.
+ *
+ * The card is not modal and must not hijack the tab order, but a card nobody
+ * can tab into is a card whose controls do not exist for keyboard users. So the
+ * *first* Tab after opening moves focus in — and only when focus is still
+ * sitting on the document body, and only for a few seconds.
+ */
+function installTabEntry(card, signal) {
+  const openedAt = Date.now();
+  let used = false;
+
+  document.addEventListener('keydown', event => {
+    if (used || event.key !== 'Tab' || event.shiftKey) {
+      return;
+    }
+    if (Date.now() - openedAt > 10000) {
+      return;
+    }
+
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused !== document.documentElement) {
+      return;
+    }
+
+    used = true;
+    event.preventDefault();
+    card.focusCard();
+  }, { signal });
+
+  // Tabbing past the last control closes the card rather than trapping focus.
+  //
+  // A null relatedTarget must NOT close it: that is what re-rendering the card
+  // produces when the focused control is replaced (switching target currency
+  // does exactly this), and it is also what leaving for browser chrome
+  // produces. Only a real element outside the card counts as tabbing away.
+  card.card.addEventListener('focusout', event => {
+    const next = event.relatedTarget;
+    if (active && next && !card.card.contains(next)) {
+      dismiss();
+    }
+  }, { signal });
+}
+
+function copyResult(text, trigger) {
+  const done = () => {
+    trigger.textContent = 'Copied';
+    setTimeout(() => {
+      if (trigger.isConnected) {
+        trigger.textContent = 'Copy';
+      }
+    }, 1500);
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(error => {
+      console.warn('CurrencyMan: could not copy', error);
+    });
+  }
+}
+
+/**
+ * Ask the background worker to convert. Doing the fetch there rather than here
+ * keeps it out of reach of the host page's content security policy.
+ */
+async function requestConversion(fromCurrency, toCurrency, amount) {
+  const response = await browserAPI.runtime.sendMessage({
+    action: 'convertCurrency',
+    fromCurrency,
+    toCurrency,
+    amount
+  });
+
+  if (!response || !response.success) {
+    throw new Error((response && response.error) || 'No response from background worker');
+  }
+
+  return response;
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {

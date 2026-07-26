@@ -1,0 +1,612 @@
+/*
+ * Shared reset and component classes for the three extension pages.
+ *
+ * Every colour here is a var(--cm-*) from tokens.css. Raw hex in this file is a
+ * bug: it is exactly how the old popup ended up with a "How to Use" panel that
+ * the dark-mode media query could not reach.
+ *
+ * The injected card does not use this file — it has its own, because a card
+ * floating over someone else's page needs a much harder reset than a page we
+ * own. Both read the same tokens.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--cm-font);
+  font-size: var(--cm-fs-4);
+  line-height: var(--cm-lh);
+  color: var(--cm-text);
+  background-color: var(--cm-bg);
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+h1 {
+  font-size: var(--cm-fs-6);
+  font-weight: var(--cm-fw-bold);
+  line-height: var(--cm-lh-tight);
+}
+
+h2 {
+  font-size: var(--cm-fs-5);
+  font-weight: var(--cm-fw-bold);
+  line-height: var(--cm-lh-tight);
+}
+
+h3 {
+  font-size: var(--cm-fs-4);
+  font-weight: var(--cm-fw-medium);
+}
+
+a {
+  color: var(--cm-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--cm-accent-hover);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Screen-reader-only, still focusable and still announced. */
+.cm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * One visible focus ring for everything. The old popup set `outline: none` and
+ * substituted a 2px box-shadow at 20% opacity, which is invisible in dark mode
+ * — i.e. keyboard users lost the caret entirely.
+ */
+:focus-visible {
+  outline: 2px solid var(--cm-focus);
+  outline-offset: 2px;
+}
+
+/* Buttons ------------------------------------------------------------- */
+
+.cm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cm-space-3);
+  min-height: var(--cm-control-h);
+  padding: var(--cm-space-4) var(--cm-space-6);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  color: var(--cm-text);
+  font-size: var(--cm-fs-3);
+  font-weight: var(--cm-fw-medium);
+  cursor: pointer;
+  transition: background-color var(--cm-dur) var(--cm-ease),
+    border-color var(--cm-dur) var(--cm-ease);
+}
+
+.cm-btn:hover:not(:disabled) {
+  background-color: var(--cm-surface-2);
+}
+
+.cm-btn:disabled,
+.cm-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cm-btn--primary {
+  border-color: var(--cm-accent);
+  background-color: var(--cm-accent);
+  color: var(--cm-on-accent);
+}
+
+.cm-btn--primary:hover:not(:disabled) {
+  border-color: var(--cm-accent-hover);
+  background-color: var(--cm-accent-hover);
+}
+
+.cm-btn--quiet {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--cm-text-muted);
+}
+
+.cm-btn--quiet:hover:not(:disabled) {
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text);
+}
+
+.cm-btn--danger {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--cm-danger);
+}
+
+.cm-btn--danger:hover:not(:disabled) {
+  background-color: var(--cm-danger-quiet);
+}
+
+/* Square, and the same height as every other control so a row of mixed
+   controls lines up without anyone measuring anything. */
+.cm-btn--icon {
+  width: var(--cm-control-h);
+  min-height: var(--cm-control-h);
+  padding: 0;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: var(--cm-fs-5);
+  line-height: 1;
+}
+
+.cm-btn--icon:hover:not(:disabled) {
+  background-color: var(--cm-surface-2);
+}
+
+.cm-btn__spinner {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--cm-radius-full);
+  animation: cm-spin 700ms linear infinite;
+}
+
+.cm-btn[aria-busy="true"] .cm-btn__spinner {
+  display: inline-block;
+}
+
+.cm-btn[aria-busy="true"] .cm-btn__label {
+  display: none;
+}
+
+@keyframes cm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Fields -------------------------------------------------------------- */
+
+.cm-field {
+  display: block;
+}
+
+.cm-field__label {
+  display: block;
+  margin-bottom: var(--cm-space-3);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-2);
+  font-weight: var(--cm-fw-medium);
+}
+
+.cm-input {
+  width: 100%;
+  min-height: var(--cm-control-h);
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  font-size: var(--cm-fs-4);
+}
+
+.cm-input::placeholder {
+  color: var(--cm-text-subtle);
+}
+
+.cm-input[aria-invalid="true"] {
+  border-color: var(--cm-danger);
+}
+
+.cm-field__error {
+  margin-top: var(--cm-space-3);
+  color: var(--cm-danger);
+  font-size: var(--cm-fs-2);
+}
+
+.cm-field__error:empty {
+  display: none;
+}
+
+.cm-field__hint {
+  margin: 0;
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+}
+
+.cm-field__hint[hidden] {
+  display: none;
+}
+
+/*
+ * Rows of labelled controls.
+ *
+ * Each field is `display: contents`, so its label, control and messages become
+ * grid items of this row and land in three named rows. Controls therefore
+ * align because they share a row — not because anyone computed a label's
+ * height, which is what the two hardcoded 22px offsets in options.css used to
+ * do, and got wrong by 1.4px in both places.
+ *
+ * Two properties fall out of this and are the reason for the whole structure:
+ * a label wrapping to two lines grows the `labels` row without moving any
+ * control, and an error appearing grows the `messages` row, which sits below
+ * the controls — so validation no longer shifts the layout, with no space
+ * reserved for it.
+ */
+.cm-form-row {
+  display: grid;
+  grid-template-rows: [labels] auto [controls] auto [messages] auto;
+  align-items: end;
+  gap: var(--cm-space-3) var(--cm-space-5);
+}
+
+.cm-form-row > .cm-field {
+  display: contents;
+}
+
+/* --cm-col is set per field and inherits through `display: contents`, which
+   is what pins a field's three parts to a single column. */
+.cm-form-row .cm-field__label {
+  grid-row: labels;
+  grid-column: var(--cm-col);
+}
+
+.cm-form-row .cm-field__control {
+  grid-row: controls;
+  grid-column: var(--cm-col);
+}
+
+.cm-form-row .cm-field__hint,
+.cm-form-row .cm-field__error {
+  grid-row: messages;
+  grid-column: var(--cm-col);
+  margin-top: 0;
+}
+
+/* Cards and sections -------------------------------------------------- */
+
+.cm-card {
+  padding: var(--cm-space-6);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background-color: var(--cm-surface);
+}
+
+.cm-muted {
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-3);
+}
+
+.cm-empty {
+  max-width: var(--cm-measure);
+  margin-top: var(--cm-space-6);
+  padding: var(--cm-space-7) var(--cm-space-6);
+  border: 1px dashed var(--cm-border-strong);
+  border-radius: var(--cm-radius-md);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-3);
+  text-align: center;
+}
+
+/* The brand signature: a short accent bar marking our own chrome. */
+.cm-spine {
+  display: inline-block;
+  width: 3px;
+  height: 1em;
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-accent);
+}
+
+/* Status chip --------------------------------------------------------- */
+
+.cm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cm-space-3);
+  padding: var(--cm-space-2) var(--cm-space-4);
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-2);
+  white-space: nowrap;
+}
+
+.cm-chip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-text-subtle);
+}
+
+.cm-chip[data-tone="ok"] .cm-chip__dot {
+  background-color: var(--cm-accent);
+}
+
+.cm-chip[data-tone="stale"] {
+  background-color: var(--cm-warn-quiet);
+  color: var(--cm-warn);
+}
+
+.cm-chip[data-tone="stale"] .cm-chip__dot {
+  background-color: var(--cm-warn);
+}
+
+/* Notices ------------------------------------------------------------- */
+
+.cm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cm-space-4);
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border-radius: var(--cm-radius-sm);
+  font-size: var(--cm-fs-2);
+}
+
+/* Never colour alone: each tone carries its own glyph. */
+.cm-notice::before {
+  flex-shrink: 0;
+  font-size: var(--cm-fs-3);
+  line-height: var(--cm-lh);
+}
+
+.cm-notice[data-tone="warn"] {
+  background-color: var(--cm-warn-quiet);
+  color: var(--cm-warn);
+}
+
+.cm-notice[data-tone="warn"]::before {
+  content: "\26A0";
+}
+
+.cm-notice[data-tone="danger"] {
+  background-color: var(--cm-danger-quiet);
+  color: var(--cm-danger);
+}
+
+.cm-notice[data-tone="danger"]::before {
+  content: "\2715";
+}
+
+.cm-notice[data-tone="info"] {
+  background-color: var(--cm-accent-quiet);
+  color: var(--cm-accent-hover);
+}
+
+.cm-notice[data-tone="info"]::before {
+  content: "\2139";
+}
+
+.cm-notice[hidden] {
+  display: none;
+}
+
+/* Combobox ------------------------------------------------------------ */
+
+.cm-combo {
+  position: relative;
+}
+
+.cm-combo__input {
+  width: 100%;
+  min-height: var(--cm-control-h);
+  padding: var(--cm-space-4) var(--cm-space-8) var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  font-size: var(--cm-fs-4);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cm-combo__caret {
+  position: absolute;
+  top: 50%;
+  right: var(--cm-space-5);
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.cm-combo__list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--cm-space-2));
+  right: 0;
+  left: 0;
+  max-height: 244px;
+  margin: 0;
+  padding: var(--cm-space-2);
+  overflow-y: auto;
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  box-shadow: var(--cm-shadow-2);
+}
+
+.cm-combo__list[hidden] {
+  display: none;
+}
+
+.cm-combo__option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cm-space-4);
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border-radius: var(--cm-radius-sm);
+  font-size: var(--cm-fs-3);
+  cursor: pointer;
+}
+
+/*
+ * Highlighting follows aria-activedescendant, not :focus — DOM focus never
+ * leaves the input, which is what the ARIA combobox pattern requires.
+ */
+.cm-combo__option[data-active="true"] {
+  background-color: var(--cm-accent-quiet);
+}
+
+.cm-combo__option[aria-selected="true"] {
+  font-weight: var(--cm-fw-medium);
+}
+
+.cm-combo__option[aria-disabled="true"] {
+  color: var(--cm-text-subtle);
+  cursor: default;
+}
+
+.cm-combo__code {
+  flex-shrink: 0;
+  min-width: 3.4em;
+  color: var(--cm-text);
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-2);
+}
+
+.cm-combo__name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--cm-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-combo__symbol {
+  flex-shrink: 0;
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+}
+
+/* Presentational, so keyboard navigation skips straight over them. */
+.cm-combo__group {
+  padding: var(--cm-space-5) var(--cm-space-5) var(--cm-space-2);
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-1);
+  font-weight: var(--cm-fw-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Toasts -------------------------------------------------------------- */
+
+.cm-toaster {
+  position: fixed;
+  z-index: 60;
+  bottom: var(--cm-space-6);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-4);
+  align-items: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cm-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-6);
+  max-width: min(92vw, 420px);
+  padding: var(--cm-space-4) var(--cm-space-6);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-surface);
+  box-shadow: var(--cm-shadow-3);
+  color: var(--cm-text);
+  font-size: var(--cm-fs-3);
+  pointer-events: auto;
+  animation: cm-toast-in var(--cm-dur) var(--cm-ease);
+}
+
+.cm-toast[data-tone="danger"] {
+  border-color: var(--cm-danger);
+  color: var(--cm-danger);
+}
+
+.cm-toast__text {
+  flex: 1;
+}
+
+.cm-toast__action {
+  flex-shrink: 0;
+  padding: var(--cm-space-2) var(--cm-space-4);
+  border: 0;
+  border-radius: var(--cm-radius-sm);
+  background-color: transparent;
+  color: var(--cm-accent);
+  font-size: var(--cm-fs-3);
+  font-weight: var(--cm-fw-medium);
+  cursor: pointer;
+}
+
+.cm-toast__action:hover {
+  background-color: var(--cm-accent-quiet);
+}
+
+@keyframes cm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/*
+ * The duration tokens cover anything that reads them. These are the properties
+ * that cannot, so they get a blanket override.
+ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

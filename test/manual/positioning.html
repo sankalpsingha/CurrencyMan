@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CurrencyMan — card positioning and isolation</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+        line-height: 1.6;
+        color: #111;
+        background: #fff;
+      }
+      header,
+      section {
+        padding: 24px;
+        border-bottom: 1px solid #ddd;
+      }
+      h1 {
+        font-size: 20px;
+      }
+      h2 {
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #666;
+      }
+      .price {
+        font-weight: bold;
+        background: #fffbcc;
+        padding: 2px 4px;
+      }
+      .corners {
+        position: relative;
+        height: 100vh;
+      }
+      .corner {
+        position: absolute;
+      }
+      .tl { top: 8px; left: 8px; }
+      .tr { top: 8px; right: 8px; }
+      .bl { bottom: 8px; left: 8px; }
+      .br { bottom: 8px; right: 8px; }
+      .mr { top: 50%; right: 8px; }
+      .ml { top: 50%; left: 8px; }
+      .scroller {
+        height: 200px;
+        overflow: auto;
+        border: 2px solid #999;
+        padding: 12px;
+      }
+      .scroller .spacer { height: 320px; }
+      .transformed { transform: translateZ(0); }
+      .filtered { filter: blur(0); }
+      .rtl { direction: rtl; }
+      .hostile {
+        /* Everything a badly-behaved page might do to a bare injected div. */
+      }
+      .hostile * {
+        font-family: "Comic Sans MS", cursive !important;
+        line-height: 3 !important;
+        letter-spacing: 2px !important;
+        text-transform: uppercase !important;
+      }
+      .hostile div { all: unset; }
+      .hostile button { display: none !important; }
+      .hostile select {
+        appearance: none !important;
+        color: red !important;
+      }
+      .hostile [role] { border: 5px solid magenta !important; }
+      /* Same name the card's own entrance animation uses. Inside a shadow root
+         this must have no effect at all. */
+      @keyframes currencyman-fade-in {
+        to { opacity: 0; }
+      }
+      .tall { height: 150vh; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>CurrencyMan — card positioning and isolation</h1>
+      <p>
+        Load the development build, then work through each section. This page
+        exists to cover the two bugs the card redesign was built to fix — a card
+        running off the right edge of the window, and a card rendered below the
+        fold — plus the host-CSS bleed that shadow DOM is there to stop.
+      </p>
+      <p>
+        Also run this at <strong>400% browser zoom</strong> and in a
+        <strong>320px-wide window</strong>, in both light and dark OS themes.
+      </p>
+    </header>
+
+    <section>
+      <h2>1. Viewport corners — the card must stay fully on screen</h2>
+      <p>
+        Select each price. None of them may push the card off an edge; the two
+        bottom ones must flip the card <em>above</em> the selection.
+      </p>
+      <div class="corners">
+        <span class="corner tl price">$10.50</span>
+        <span class="corner tr price">$1,999.99</span>
+        <span class="corner bl price">€250,00</span>
+        <span class="corner br price">£19.99</span>
+        <span class="corner ml price">¥8,900</span>
+        <span class="corner mr price">1.5 BTC</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Inside a scroll container</h2>
+      <p>
+        Select the price, then scroll the box. The card must follow the text and
+        disappear once the text scrolls out of the box.
+      </p>
+      <div class="scroller">
+        <div class="spacer"></div>
+        <p>A hotel room for <span class="price">$189.00</span> a night.</p>
+        <div class="spacer"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Transformed ancestor</h2>
+      <p>
+        A <code>transform</code> makes an ancestor the containing block for
+        <code>position: fixed</code>. The card measures where it actually landed
+        and corrects, so this must look identical to section 1.
+      </p>
+      <div class="transformed">
+        <p>Inside <code>translateZ(0)</code>: <span class="price">$42.00</span></p>
+      </div>
+      <div class="filtered">
+        <p>Inside <code>filter: blur(0)</code>: <span class="price">€42,00</span></p>
+      </div>
+    </section>
+
+    <section style="position: relative; top: 40px">
+      <h2>4. Offset positioned ancestor</h2>
+      <p>
+        The old absolute positioning inherited this offset and placed the card
+        40px too low. <span class="price">$77.00</span>
+      </p>
+    </section>
+
+    <section class="rtl">
+      <h2>5. Right-to-left</h2>
+      <p>
+        السعر هو <span class="price">$120.00</span> فقط. The card should align to
+        the <em>end</em> of the selection and still clamp to the viewport.
+      </p>
+    </section>
+
+    <section class="hostile">
+      <h2>6. Hostile host CSS</h2>
+      <p>
+        Every rule in this section is aimed at a bare injected div: forced font,
+        tripled line height, uppercase, <code>all: unset</code> on divs,
+        <code>display: none</code> on buttons, and a magenta border on anything
+        with a role. The card must be completely unaffected — same font, same
+        spacing, close button present, select usable.
+      </p>
+      <p>A price in hostile territory: <span class="price">$355.00</span></p>
+      <p>
+        This section also defines a page-level
+        <code>@keyframes currencyman-fade-in</code> that fades to zero opacity.
+        The card must not vanish.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Long page — flip above near the bottom</h2>
+      <p>Scroll down; the last price sits just above the fold.</p>
+      <div class="tall"></div>
+      <p>Right at the bottom: <span class="price">$5.00</span></p>
+    </section>
+
+    <section>
+      <h2>8. Text inside form fields</h2>
+      <p>Select inside each; the card should anchor to the field itself.</p>
+      <p><input type="text" value="Total: $349.99" size="30" /></p>
+      <p><textarea rows="2" cols="30">Refund of €89,50 issued</textarea></p>
+    </section>
+
+    <section>
+      <h2>9. The card's own controls</h2>
+      <p>
+        Select <span class="price">$120.00</span> and work through every control
+        without reselecting. <code>mouseup</code> fires before <code>click</code>,
+        so a document-level selection handler that does not ignore events from
+        inside the card will tear it down before any button hears its own click
+        — which once made every one of these dead to the mouse while looking
+        like the card was reopening itself.
+      </p>
+      <ul>
+        <li><strong>×</strong> — closes, and stays closed. No flicker-and-return.</li>
+        <li><strong>Copy</strong> — label flips to “Copied”, card stays open.</li>
+        <li>
+          <strong>Target select</strong> — the result updates and the buttons
+          stay put rather than blinking out while the new rate loads.
+        </li>
+        <li>
+          <strong>Set default</strong> — appears only after switching target.
+        </li>
+        <li><strong>Off here</strong> — closes and silences this page.</li>
+      </ul>
+      <p>
+        Then check the dismissals still work: Escape, and a click anywhere
+        outside the card.
+      </p>
+    </section>
+
+    <section>
+      <h2>10. Right-to-left currencies</h2>
+      <p>
+        <code>Intl</code> wraps these in directional marks. In a forced-LTR
+        container without <code>unicode-bidi: plaintext</code> they reorder, and
+        AED renders as “.¦.ﺩ 41.80” instead of “د.إ 41.80”.
+      </p>
+      <ul>
+        <li><span class="price">AED 41.80</span></li>
+        <li><span class="price">SAR 250.00</span></li>
+        <li><span class="price">ILS 99.90</span></li>
+        <li><span class="price">EGP 1,500</span></li>
+      </ul>
+      <p>
+        Each must read symbol-then-number in its own script, with the
+        <code>→</code> and the target amount still left-to-right beside it. Then
+        set the toolbar popup's target to AED and check its result field too.
+      </p>
+    </section>
+
+    <section>
+      <h2>11. Things that must NOT trigger a card</h2>
+      <ul>
+        <li>A bare number: 1234.56</li>
+        <li>A percentage: 15%</li>
+        <li>A time: 10:30</li>
+        <li>A URL: https://example.com/1000</li>
+        <li>A version: Version 2 R</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>12. Settings page: field alignment</h2>
+      <p>
+        Open <code>options.html#rules</code>. Alignment here used to be
+        maintained by hand-padding around labels, which was wrong by 1.4px in
+        two places and applied twice to the currency picker.
+      </p>
+      <ul>
+        <li>“Domain” and “Currency for this site” sit on the same baseline.</li>
+        <li>
+          The input, the combobox and the “Add rule” button share a line and a
+          height.
+        </li>
+        <li>
+          Submit an empty domain: the error appears <em>below</em> the input
+          and nothing above it moves.
+        </li>
+        <li>
+          Zoom to 200%, and narrow the window below 620px — fields stack
+          cleanly with no overlap.
+        </li>
+        <li>
+          With a screen reader or the accessibility inspector, confirm every
+          combobox still announces a name. The field wrappers are
+          <code>display: contents</code>, which older browsers dropped from the
+          accessibility tree.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>13. Theme override</h2>
+      <p>
+        Settings → Appearance. The choice must reach every surface, including
+        the card injected into <em>this</em> page.
+      </p>
+      <ul>
+        <li>Force light on a dark OS, and dark on a light OS.</li>
+        <li>
+          Check the popup, the options page, the welcome page, and a card
+          selected from a price on this page.
+        </li>
+        <li>
+          Reload the options page with dark forced — there must be
+          <strong>no white flash</strong>. That is why the
+          <code>prefers-color-scheme</code> media query still exists.
+        </li>
+        <li>
+          Set it back to “Match my system”, open a card, then change the OS
+          theme: the open card must re-theme without reselecting.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>14. Rule previews and reset</h2>
+      <ul>
+        <li>
+          Typing <code>amazon.ca</code> with Canadian Dollar previews the whole
+          chain, ending “(instead of USD)”.
+        </li>
+        <li>
+          Swedish Krona previews with <code>kr</code>, Egyptian Pound with
+          <code>£</code> and “instead of GBP” — the symbol is not hardcoded.
+        </li>
+        <li>Saved rules each carry the compact form.</li>
+        <li>
+          Go offline and clear <code>rates</code> from storage: previews fall
+          back to the wording with no amount, showing no error and no
+          <code>NaN</code>.
+        </li>
+        <li>Add ~20 rules and confirm the page does not stall.</li>
+        <li>
+          Reset all settings, then Undo: rules, theme, trigger mode and target
+          all return. Cached rates survive both, and the popup's first-run
+          banner does not reappear.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>15. Content-Security-Policy variant</h2>
+      <p>
+        A host page sending <code>style-src 'none'</code> blocks the text of an
+        injected <code>&lt;style&gt;</code> element, but not CSSOM. Serve a copy
+        of this page with that header (or add the equivalent
+        <code>&lt;meta http-equiv&gt;</code>) and confirm the card is still
+        fully styled — that is the whole reason delivery prefers
+        <code>adoptedStyleSheets</code>.
+      </p>
+      <p>Price to test with: <span class="price">$61.00</span></p>
+    </section>
+  </body>
+</html>

@@ -1,0 +1,343 @@
+/*
+ * Styles for the injected conversion card.
+ *
+ * This file is never copied into the build output. It is imported into
+ * content.js as a string and adopted into a shadow root, together with
+ * src/ui/tokens.css — which is why the card and the toolbar popup share exactly
+ * one set of colour values with no duplication.
+ *
+ * Shadow DOM blocks selectors but NOT inheritance, so `.cm-card` re-declares
+ * every inheritable typographic property explicitly. That single rule is what
+ * neutralises a host page's `* { font-family: X !important; line-height: 3 }` —
+ * the computed value is inherited in, and our own declaration then wins inside
+ * the tree.
+ *
+ * Positioning and the outer reset are NOT here: they are set inline with
+ * `!important` on the host element, because outer-tree author rules beat :host
+ * rules regardless of specificity.
+ */
+
+.cm-card {
+  position: relative;
+  display: flex;
+  gap: var(--cm-space-5);
+  box-sizing: border-box;
+  min-width: 232px;
+  max-width: 340px;
+  max-height: min(320px, 60vh);
+  padding: var(--cm-space-5) var(--cm-space-9) var(--cm-space-5) var(--cm-space-5);
+  overflow: hidden;
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background-color: var(--cm-surface);
+  box-shadow: var(--cm-shadow-3);
+
+  /* The inheritance firewall. Every one of these can arrive from the host. */
+  color: var(--cm-text);
+  font-family: var(--cm-font);
+  font-size: var(--cm-fs-3);
+  font-style: normal;
+  font-weight: var(--cm-fw-regular);
+  font-variant: normal;
+  line-height: var(--cm-lh);
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  text-indent: 0;
+  text-transform: none;
+  text-shadow: none;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  direction: ltr;
+  cursor: auto;
+
+  animation: currencyman-fade-in var(--cm-dur) var(--cm-ease);
+}
+
+.cm-card__spine {
+  flex-shrink: 0;
+  width: 3px;
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-accent);
+}
+
+.cm-card__main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* Result --------------------------------------------------------------- */
+
+.cm-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cm-space-4);
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-5);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Each amount is its own bidi paragraph, taking its direction from its own
+ * content. Intl wraps right-to-left currencies (AED, SAR, ILS, EGP and ten
+ * others) in directional marks, and in the card's forced-LTR run those reorder
+ * the line — AED rendered as ".¦.ﺩ 41.80" instead of "د.إ 41.80".
+ *
+ * `plaintext`, not `isolate`: isolate would keep the inherited LTR base
+ * direction and so change nothing here. `plaintext` is what the UA stylesheet
+ * gives `dir="auto"`, restated because an author rule would otherwise win.
+ */
+.cm-result__from,
+.cm-result__to {
+  unicode-bidi: plaintext;
+}
+
+.cm-result__from {
+  color: var(--cm-text-muted);
+}
+
+.cm-result__arrow {
+  color: var(--cm-text-subtle);
+}
+
+.cm-result__to {
+  color: var(--cm-text);
+  font-weight: var(--cm-fw-bold);
+}
+
+/* Meta ----------------------------------------------------------------- */
+
+.cm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-3);
+  margin-top: var(--cm-space-3);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-1);
+}
+
+.cm-meta__rate {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-meta__age[data-tone="stale"] {
+  color: var(--cm-warn);
+  font-weight: var(--cm-fw-medium);
+}
+
+.cm-note {
+  margin-top: var(--cm-space-3);
+  padding: var(--cm-space-2) var(--cm-space-4);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-accent-quiet);
+  color: var(--cm-accent-hover);
+  font-size: var(--cm-fs-1);
+}
+
+/* Loading -------------------------------------------------------------- */
+
+/*
+ * The skeleton occupies the same three rows the result will, so the card does
+ * not jump in size when the rate arrives — and therefore does not have to be
+ * repositioned under the reader's cursor.
+ */
+.cm-skeleton {
+  display: inline-block;
+  height: 0.9em;
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface-3);
+  background-image: linear-gradient(
+    90deg,
+    var(--cm-surface-3) 0%,
+    var(--cm-surface-2) 50%,
+    var(--cm-surface-3) 100%
+  );
+  background-size: 200% 100%;
+  animation: currencyman-shimmer 1.2s ease-in-out infinite;
+}
+
+/* Errors --------------------------------------------------------------- */
+
+.cm-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-4);
+  align-items: flex-start;
+}
+
+.cm-error__text {
+  margin: 0;
+  color: var(--cm-danger);
+  font-size: var(--cm-fs-3);
+}
+
+/* Actions -------------------------------------------------------------- */
+
+.cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-3);
+  align-items: center;
+  margin-top: var(--cm-space-5);
+}
+
+.cm-select {
+  max-width: 148px;
+  min-height: 24px;
+  padding: var(--cm-space-1) var(--cm-space-3);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  color: var(--cm-text);
+  font-family: var(--cm-font);
+  font-size: var(--cm-fs-1);
+  cursor: pointer;
+}
+
+.cm-button {
+  min-height: 24px;
+  padding: var(--cm-space-1) var(--cm-space-4);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-surface);
+  color: var(--cm-text-muted);
+  font-family: var(--cm-font);
+  font-size: var(--cm-fs-1);
+  line-height: var(--cm-lh);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cm-dur-fast) var(--cm-ease);
+}
+
+.cm-button:hover {
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text);
+}
+
+/* Held in place but inert while a new rate is being fetched. */
+.cm-actions[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.cm-select:disabled,
+.cm-button:disabled {
+  cursor: default;
+}
+
+.cm-button:disabled:hover {
+  background-color: var(--cm-surface);
+  color: var(--cm-text-muted);
+}
+
+.cm-button[data-variant="primary"] {
+  border-color: var(--cm-accent);
+  background-color: var(--cm-accent);
+  color: var(--cm-on-accent);
+}
+
+.cm-button[data-variant="primary"]:hover {
+  background-color: var(--cm-accent-hover);
+}
+
+/* 24px, up from the 18px the previous close button used. */
+.cm-close {
+  position: absolute;
+  top: var(--cm-space-3);
+  right: var(--cm-space-3);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cm-radius-full);
+  background-color: transparent;
+  color: var(--cm-text-subtle);
+  font-family: var(--cm-font);
+  font-size: var(--cm-fs-4);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cm-close:hover {
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text);
+}
+
+.cm-card :focus-visible {
+  outline: 2px solid var(--cm-focus);
+  outline-offset: 2px;
+}
+
+/* The card itself takes focus only when the user tabs into it. */
+.cm-card:focus {
+  outline: none;
+}
+
+.cm-card:focus-visible {
+  outline: 2px solid var(--cm-focus);
+  outline-offset: 2px;
+}
+
+/*
+ * The announcement region. It carries .cm-sr-only for the actual hiding; this
+ * rule exists so the region is greppable from the class map and cannot be
+ * accidentally given layout by a future change.
+ */
+.cm-live {
+  display: block;
+  pointer-events: none;
+}
+
+.cm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * Development builds only, so a dev build sitting next to a store install is
+ * never ambiguous. Statically dropped from production bundles.
+ */
+.cm-card[data-dev="true"] {
+  border: 1px dashed var(--cm-danger);
+}
+
+.cm-card[data-dev="true"] .cm-card__spine {
+  background-color: var(--cm-danger);
+}
+
+/*
+ * Namespaced deliberately. A plain `fadeIn` here once clobbered host pages
+ * (commit cd4d01b). Keyframes inside a shadow root cannot leak any more, but
+ * the name costs nothing and the history explains itself.
+ */
+@keyframes currencyman-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes currencyman-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-card,
+  .cm-skeleton {
+    animation: none;
+  }
+}

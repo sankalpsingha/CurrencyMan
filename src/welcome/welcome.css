@@ -1,0 +1,169 @@
+/*
+ * Welcome page. Three stacked panels in one scrolling document rather than a
+ * swapped carousel — Ctrl+F works, the back button works, and a user who
+ * abandons halfway has still had their currency saved.
+ *
+ * Colours come from ui/tokens.css. No raw hex here.
+ */
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.wl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cm-space-6);
+  padding: var(--cm-space-6) var(--cm-space-8);
+}
+
+.wl-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-4);
+  font-size: var(--cm-fs-5);
+  font-weight: var(--cm-fw-bold);
+}
+
+.wl-main {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 var(--cm-space-6) var(--cm-space-10);
+}
+
+.wl-dots {
+  display: flex;
+  gap: var(--cm-space-4);
+  justify-content: center;
+  padding: var(--cm-space-6) 0;
+}
+
+.wl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-border-strong);
+  transition: background-color var(--cm-dur) var(--cm-ease),
+    transform var(--cm-dur) var(--cm-ease);
+}
+
+.wl-dot[data-current="true"] {
+  background-color: var(--cm-accent);
+  transform: scale(1.4);
+}
+
+.wl-panel {
+  padding: var(--cm-space-10) 0;
+  border-bottom: 1px solid var(--cm-border);
+}
+
+.wl-panel:last-of-type {
+  border-bottom: 0;
+}
+
+.wl-panel h2 {
+  font-size: var(--cm-fs-7);
+  letter-spacing: -0.01em;
+}
+
+.wl-panel h2:focus {
+  outline: none;
+}
+
+.wl-lead {
+  max-width: 52ch;
+  margin-top: var(--cm-space-5);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-5);
+}
+
+.wl-picker {
+  max-width: 380px;
+  margin-top: var(--cm-space-8);
+}
+
+#targetEcho {
+  min-height: 1.4em;
+  margin-top: var(--cm-space-4);
+}
+
+.wl-next {
+  margin-top: var(--cm-space-8);
+}
+
+/* The demo ------------------------------------------------------------- */
+
+.wl-demo {
+  margin-top: var(--cm-space-8);
+  padding: var(--cm-space-8);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-lg);
+  background-color: var(--cm-surface);
+  box-shadow: var(--cm-shadow-1);
+  font-size: var(--cm-fs-5);
+  line-height: 1.9;
+}
+
+.wl-demo strong {
+  padding: var(--cm-space-1) var(--cm-space-2);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-accent-quiet);
+  color: var(--cm-accent-hover);
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-4);
+}
+
+.wl-hint {
+  margin-top: var(--cm-space-5);
+}
+
+/* Finish --------------------------------------------------------------- */
+
+.wl-cards {
+  display: grid;
+  gap: var(--cm-space-6);
+  margin-top: var(--cm-space-8);
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.wl-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-4);
+  align-items: flex-start;
+}
+
+.wl-card p {
+  flex: 1;
+}
+
+.wl-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-4);
+  justify-content: center;
+  margin-top: auto;
+  padding: var(--cm-space-7) var(--cm-space-6);
+  border-top: 1px solid var(--cm-border);
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+}
+
+@media (max-width: 560px) {
+  .wl-panel h2 {
+    font-size: var(--cm-fs-6);
+  }
+
+  .wl-lead {
+    font-size: var(--cm-fs-4);
+  }
+
+  .wl-demo {
+    padding: var(--cm-space-6);
+    font-size: var(--cm-fs-4);
+  }
+}

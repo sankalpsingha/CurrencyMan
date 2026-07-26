@@ -1,0 +1,407 @@
+/*
+ * Options page. A left rail on wide screens, a horizontal scroller below.
+ * Colours come from ui/tokens.css; no raw hex here.
+ */
+
+.op-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  padding: var(--cm-space-5) var(--cm-space-8);
+  border-bottom: 1px solid var(--cm-border);
+  background-color: var(--cm-surface);
+}
+
+.op-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-4);
+  font-size: var(--cm-fs-5);
+  font-weight: var(--cm-fw-bold);
+}
+
+.op-version {
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+  font-weight: var(--cm-fw-regular);
+}
+
+.op-layout {
+  display: grid;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 var(--cm-space-6);
+  gap: var(--cm-space-9);
+  grid-template-columns: 1fr;
+}
+
+.op-nav ul {
+  display: flex;
+  gap: var(--cm-space-2);
+  overflow-x: auto;
+  padding: var(--cm-space-5) 0;
+}
+
+.op-nav a {
+  display: block;
+  padding: var(--cm-space-3) var(--cm-space-5);
+  border-radius: var(--cm-radius-full);
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-3);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.op-nav a:hover {
+  background-color: var(--cm-surface-2);
+  color: var(--cm-text);
+}
+
+.op-nav a[aria-current="true"] {
+  background-color: var(--cm-accent-quiet);
+  color: var(--cm-accent-hover);
+  font-weight: var(--cm-fw-medium);
+}
+
+.op-main {
+  padding-bottom: var(--cm-space-10);
+}
+
+.op-section {
+  padding: var(--cm-space-9) 0;
+  border-bottom: 1px solid var(--cm-border);
+  /* Clears the sticky header when jumped to from the nav. */
+  scroll-margin-top: 76px;
+}
+
+.op-section:last-child {
+  border-bottom: 0;
+}
+
+.op-section:focus {
+  outline: none;
+}
+
+.op-section h2 {
+  margin-bottom: var(--cm-space-4);
+  font-size: var(--cm-fs-6);
+}
+
+.op-section > .cm-muted {
+  max-width: var(--cm-measure);
+}
+
+.op-subhead {
+  margin-top: var(--cm-space-8);
+  margin-bottom: var(--cm-space-4);
+  color: var(--cm-text-muted);
+}
+
+.op-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-6);
+  align-items: center;
+  margin-top: var(--cm-space-6);
+}
+
+.op-combo {
+  flex: 1;
+  min-width: 260px;
+  max-width: 380px;
+}
+
+.cm-notice {
+  margin-top: var(--cm-space-6);
+  max-width: var(--cm-measure);
+}
+
+/* Rules ---------------------------------------------------------------- */
+
+.op-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-3);
+  margin-top: var(--cm-space-6);
+}
+
+.op-rules:empty {
+  display: none;
+}
+
+.op-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-5);
+  align-items: center;
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background-color: var(--cm-surface);
+}
+
+.op-rule[data-highlight="true"] {
+  border-color: var(--cm-accent);
+  background-color: var(--cm-accent-quiet);
+}
+
+.op-rule__domain {
+  flex: 1;
+  min-width: 140px;
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-3);
+}
+
+.op-rule__combo {
+  width: 220px;
+}
+
+.op-rule__edit {
+  width: 100%;
+  max-width: 240px;
+}
+
+/*
+ * A .cm-form-row grid (see ui/base.css). Labels, controls and messages each
+ * share a row, so nothing needs to compensate for anything — which is what the
+ * two 22px offsets that used to live here were doing, one of them on top of a
+ * label the combobox was already rendering.
+ */
+.op-add {
+  margin-top: var(--cm-space-7);
+  padding: var(--cm-space-6);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background-color: var(--cm-surface-2);
+  grid-template-rows:
+    [labels] auto
+    [controls] auto
+    [messages] auto
+    [preview] auto;
+  grid-template-columns: minmax(200px, 1fr) minmax(220px, 1fr) auto;
+}
+
+/* Pins each field's parts to one column; inherits through display: contents. */
+.op-add__domain {
+  --cm-col: 1;
+}
+
+.op-add__currency {
+  --cm-col: 2;
+}
+
+.op-add__submit {
+  --cm-col: 3;
+}
+
+.op-add__preview {
+  grid-row: preview;
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-2);
+}
+
+.op-add__preview:empty {
+  display: none;
+}
+
+/*
+ * Below this width there is one column and therefore nothing to align, so drop
+ * the grid entirely. Collapsing to a single column while keeping the named
+ * rows would stack every field's parts into the same three cells.
+ */
+@media (max-width: 620px) {
+  .op-add {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cm-space-5);
+  }
+
+  .op-add > .cm-field {
+    display: block;
+  }
+}
+
+/* Behaviour ------------------------------------------------------------ */
+
+.op-fieldset {
+  margin: var(--cm-space-6) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.op-choice {
+  display: flex;
+  gap: var(--cm-space-5);
+  align-items: flex-start;
+  padding: var(--cm-space-5);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  margin-bottom: var(--cm-space-3);
+  cursor: pointer;
+}
+
+.op-choice:hover {
+  background-color: var(--cm-surface-2);
+}
+
+.op-choice input {
+  margin-top: 3px;
+  accent-color: var(--cm-accent);
+}
+
+.op-choice span {
+  display: block;
+}
+
+.op-choice .cm-muted {
+  margin-top: var(--cm-space-2);
+  font-size: var(--cm-fs-2);
+}
+
+.op-modifier {
+  max-width: 240px;
+  margin-top: var(--cm-space-6);
+}
+
+.op-modifier[hidden] {
+  display: none;
+}
+
+/* Rates ---------------------------------------------------------------- */
+
+.op-rates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-3);
+  margin: var(--cm-space-6) 0;
+}
+
+.op-rates:empty {
+  display: none;
+}
+
+.op-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-5);
+  align-items: center;
+  padding: var(--cm-space-4) var(--cm-space-5);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+}
+
+.op-rate__base {
+  min-width: 4em;
+  font-family: var(--cm-mono);
+  font-weight: var(--cm-fw-medium);
+}
+
+.op-rate__age {
+  flex: 1;
+  color: var(--cm-text-muted);
+  font-size: var(--cm-fs-3);
+}
+
+/* How it works --------------------------------------------------------- */
+
+.op-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-5);
+  margin-top: var(--cm-space-6);
+  max-width: var(--cm-measure);
+}
+
+.op-steps li {
+  display: flex;
+  gap: var(--cm-space-5);
+  align-items: flex-start;
+}
+
+.op-step__num {
+  display: flex;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--cm-radius-full);
+  background-color: var(--cm-accent);
+  color: var(--cm-on-accent);
+  font-size: var(--cm-fs-2);
+  font-weight: var(--cm-fw-bold);
+}
+
+.op-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-3);
+  margin-bottom: var(--cm-space-6);
+}
+
+.op-formats code,
+.op-section code {
+  padding: var(--cm-space-2) var(--cm-space-4);
+  border-radius: var(--cm-radius-sm);
+  background-color: var(--cm-accent-quiet);
+  color: var(--cm-accent-hover);
+  font-family: var(--cm-mono);
+  font-size: var(--cm-fs-2);
+}
+
+.op-about__actions {
+  margin-top: var(--cm-space-6);
+}
+
+@media (min-width: 720px) {
+  .op-layout {
+    grid-template-columns: 200px 1fr;
+  }
+
+  .op-nav {
+    position: sticky;
+    top: 76px;
+    align-self: start;
+    padding-top: var(--cm-space-9);
+  }
+
+  .op-nav ul {
+    flex-direction: column;
+    overflow-x: visible;
+    padding: 0;
+  }
+}
+
+/* Rule preview --------------------------------------------------------- */
+
+/*
+ * The compact "what this rule does" line under a saved rule. Wraps to its own
+ * flex line so it sits beneath the controls rather than squeezing them.
+ */
+.op-rule__preview {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cm-text-subtle);
+  font-size: var(--cm-fs-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.op-rule__preview:empty {
+  display: none;
+}
+
+/* Appearance ----------------------------------------------------------- */
+
+.op-theme {
+  max-width: 240px;
+  margin-top: var(--cm-space-6);
+}
+
+.op-about__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-4);
+}

@@ -1,6 +1,6 @@
 # CurrencyMan Tools
 
-This directory contains utility tools for the CurrencyMan Chrome extension.
+This directory contains utility tools for the CurrencyMan browser extension.
 
 ## Available Tools
 

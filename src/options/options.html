@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CurrencyMan Settings</title>
+    <link rel="stylesheet" href="ui/tokens.css" />
+    <link rel="stylesheet" href="ui/base.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <a class="cm-sr-only" href="#target">Skip to settings</a>
+
+    <header class="op-header">
+      <p class="op-brand">
+        <img src="icons/icon48.png" alt="" width="26" height="26" />
+        <span>CurrencyMan</span>
+        <span class="op-version" data-version></span>
+      </p>
+    </header>
+
+    <div class="op-layout">
+      <!--
+        Anchors, not ARIA tabs. Every section stays in the document, so Ctrl+F
+        finds all of it and options.html#rules is a real deep link. A tablist
+        would claim the panels are mutually exclusive, which they are not.
+      -->
+      <nav class="op-nav" aria-label="Settings sections">
+        <ul>
+          <li><a href="#target">Target currency</a></li>
+          <li><a href="#rules">Site currency rules</a></li>
+          <li><a href="#behaviour">When the card appears</a></li>
+          <li><a href="#appearance">Appearance</a></li>
+          <li><a href="#rates">Exchange rates</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#about">About</a></li>
+        </ul>
+      </nav>
+
+      <main class="op-main">
+        <h1 class="cm-sr-only">CurrencyMan settings</h1>
+
+        <section class="op-section" id="target" tabindex="-1">
+          <h2>Target currency</h2>
+          <p class="cm-muted">
+            Prices you select on a page are converted into this currency.
+          </p>
+
+          <div class="op-row">
+            <div class="op-combo" id="targetCombo"></div>
+            <span class="cm-chip" id="rateChip" data-tone="unknown">
+              <span class="cm-chip__dot" aria-hidden="true"></span>
+              <span id="rateChipText">Checking rates…</span>
+            </span>
+          </div>
+        </section>
+
+        <section class="op-section" id="rules" tabindex="-1">
+          <h2>Site currency rules</h2>
+          <p class="cm-muted">
+            A “$” means US dollars on one site and Canadian dollars on another;
+            “kr” could be Swedish, Norwegian or Danish. A rule tells CurrencyMan
+            which one a site means. Rules cover subdomains, so
+            <code>amazon.ca</code> also covers <code>www.amazon.ca</code>.
+          </p>
+
+          <ul class="op-rules" id="rulesList" aria-label="Site currency rules"></ul>
+          <!--
+            The toolbar-icon tip lives here rather than in a standing notice:
+            it is only useful when you have no rules, and once you have some it
+            is permanent noise. The shared-symbol constraint moved to the
+            currency field's hint, where it is read at the moment it applies.
+          -->
+          <p class="cm-empty" id="rulesEmpty">
+            No site rules yet. The quickest way to add one: open the site, then
+            click the CurrencyMan toolbar icon — the popup offers a rule for
+            that domain in one click.
+          </p>
+
+          <form class="op-add cm-form-row" id="addRuleForm" novalidate>
+            <div class="cm-field op-add__domain">
+              <label class="cm-field__label" for="domainInput">Domain</label>
+              <input
+                type="text"
+                id="domainInput"
+                class="cm-input cm-field__control"
+                placeholder="amazon.ca"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="domainError"
+              />
+              <p class="cm-field__error" id="domainError" role="alert"></p>
+            </div>
+
+            <div class="cm-field op-add__currency">
+              <label
+                class="cm-field__label"
+                id="ruleCurrencyLabel"
+                for="ruleCurrencyInput"
+                >Currency for this site</label
+              >
+              <div class="cm-field__control" id="ruleCurrencyCombo"></div>
+              <p class="cm-field__hint" id="ruleCurrencyHint">
+                Only currencies that share a symbol — $, ¥, kr, £ — can be
+                changed by a rule.
+              </p>
+            </div>
+
+            <div class="cm-field op-add__submit">
+              <button
+                type="submit"
+                class="cm-btn cm-btn--primary cm-field__control"
+              >
+                Add rule
+              </button>
+            </div>
+
+            <p class="op-add__preview" id="rulePreview"></p>
+          </form>
+        </section>
+
+        <section class="op-section" id="behaviour" tabindex="-1">
+          <h2>When the card appears</h2>
+
+          <fieldset class="op-fieldset">
+            <legend class="cm-field__label">Show the conversion card</legend>
+
+            <label class="op-choice">
+              <input type="radio" name="triggerMode" value="always" />
+              <span>
+                <strong>Whenever I select a price</strong>
+                <span class="cm-muted">The default.</span>
+              </span>
+            </label>
+
+            <label class="op-choice">
+              <input type="radio" name="triggerMode" value="modifier" />
+              <span>
+                <strong>Only while holding a key</strong>
+                <span class="cm-muted">
+                  Select as normal; the card appears only if the key is down.
+                </span>
+              </span>
+            </label>
+
+            <label class="op-choice">
+              <input type="radio" name="triggerMode" value="hotkey" />
+              <span>
+                <strong>Only when I press Alt+Shift+C</strong>
+                <span class="cm-muted">
+                  Select the text, then press the shortcut.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+
+          <div class="cm-field op-modifier" id="modifierField">
+            <label class="cm-field__label" for="modifierSelect">Which key</label>
+            <select id="modifierSelect" class="cm-input">
+              <option value="alt">Alt / Option</option>
+              <option value="ctrl">Ctrl</option>
+              <option value="shift">Shift</option>
+              <option value="meta">Command / Windows</option>
+            </select>
+          </div>
+
+          <h3 class="op-subhead">Sites where CurrencyMan is off</h3>
+          <ul class="op-rules" id="disabledList" aria-label="Disabled sites"></ul>
+          <p class="cm-empty" id="disabledEmpty">
+            None. You can switch it off for a site from the conversion card
+            itself.
+          </p>
+        </section>
+
+        <section class="op-section" id="appearance" tabindex="-1">
+          <h2>Appearance</h2>
+          <p class="cm-muted">
+            Applies to this page, the toolbar popup and the card shown on
+            webpages.
+          </p>
+
+          <div class="cm-field op-theme">
+            <label class="cm-field__label" for="themeSelect">Theme</label>
+            <select id="themeSelect" class="cm-input cm-field__control">
+              <option value="system">Match my system</option>
+              <option value="light">Always light</option>
+              <option value="dark">Always dark</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="op-section" id="rates" tabindex="-1">
+          <h2>Exchange rates</h2>
+          <p class="cm-muted">
+            Rates come from the free
+            <a
+              href="https://github.com/fawazahmed0/exchange-api"
+              target="_blank"
+              rel="noreferrer noopener"
+              >currency-api</a
+            >
+            and are cached for 24 hours. One request covers every currency, so
+            changing your target costs nothing.
+          </p>
+
+          <ul class="op-rates" id="ratesList" aria-label="Cached rates"></ul>
+          <p class="cm-empty" id="ratesEmpty">
+            Nothing cached yet. Rates are fetched the first time you convert.
+          </p>
+
+          <button type="button" class="cm-btn cm-btn--danger" id="clearRatesButton">
+            Clear cached rates
+          </button>
+        </section>
+
+        <section class="op-section" id="how" tabindex="-1">
+          <h2>How it works</h2>
+
+          <ol class="op-steps">
+            <li>
+              <span class="op-step__num" aria-hidden="true">1</span>
+              <span>
+                <strong>Select any amount</strong> on a webpage — a symbol or a
+                code, before or after the number.
+              </span>
+            </li>
+            <li>
+              <span class="op-step__num" aria-hidden="true">2</span>
+              <span>
+                <strong>The card appears</strong> next to your selection with
+                the converted value, the rate used and how fresh it is.
+              </span>
+            </li>
+            <li>
+              <span class="op-step__num" aria-hidden="true">3</span>
+              <span>
+                <strong>Convert anything, any time</strong> by clicking the
+                toolbar icon — it opens a full converter.
+              </span>
+            </li>
+          </ol>
+
+          <h3 class="op-subhead">Formats it understands</h3>
+          <ul class="op-formats">
+            <li><code>$10.50</code></li>
+            <li><code>€100</code></li>
+            <li><code>£25.99</code></li>
+            <li><code>¥1000</code></li>
+            <li><code>10 USD</code></li>
+            <li><code>EUR 50</code></li>
+            <li><code>1.234,56 kr</code></li>
+            <li><code>($10.99)</code></li>
+            <li><code>1.5 BTC</code></li>
+          </ul>
+
+          <p class="cm-muted">
+            Bare numbers, percentages, times and URLs are ignored on purpose.
+          </p>
+        </section>
+
+        <section class="op-section" id="about" tabindex="-1">
+          <h2>About</h2>
+          <p class="cm-muted">
+            CurrencyMan <span data-version></span> — by
+            <a href="mailto:sankalpsingha@gmail.com">Sankalp Singha</a>.
+          </p>
+          <p class="cm-muted">
+            Nothing you select ever leaves your browser. The only network
+            requests are for exchange-rate tables, made by the extension’s
+            background worker.
+          </p>
+          <div class="op-about__actions">
+            <button type="button" class="cm-btn" id="replayTourButton">
+              Replay the welcome tour
+            </button>
+            <button type="button" class="cm-btn cm-btn--danger" id="resetButton">
+              Reset all settings
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <span class="cm-sr-only" id="live" aria-live="polite" aria-atomic="true"></span>
+
+    <script src="options.js"></script>
+  </body>
+</html>

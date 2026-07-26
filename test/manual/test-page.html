@@ -118,6 +118,29 @@
     </div>
 
     <div class="section">
+      <h2>Regressions fixed in v1.5</h2>
+      <p>Each line says what selecting it should do. Anything else is a bug.</p>
+      <ul>
+        <li>US$ 50 &mdash; converts as <strong>USD</strong> (used to read the S$ inside it and say SGD)</li>
+        <li>CA$ 20 &mdash; converts as <strong>CAD</strong></li>
+        <li>AU$ 99 &mdash; converts as <strong>AUD</strong></li>
+        <li>RE: Order 5 shipped &mdash; <strong>no popup</strong> (the r in &ldquo;Order&rdquo; used to match ZAR)</li>
+        <li>Room 204, Floor 3 &mdash; <strong>no popup</strong></li>
+        <li>Version 2 R &mdash; <strong>no popup</strong>; but R 500 below is rand</li>
+        <li>R 500 &mdash; converts as <strong>ZAR</strong></li>
+        <li>$25.99, delivered at 14:30 &mdash; converts as <strong>USD 25.99</strong> (the time used to void the whole selection)</li>
+        <li>Buy at https://shop.example.com/?c=EUR for $20 &mdash; converts as <strong>USD 20</strong></li>
+        <li>Sale: 5 - $10 &mdash; converts as <strong>positive</strong> USD 10 (the range dash used to read as a minus)</li>
+        <li>-$10.99 &mdash; still <strong>negative</strong></li>
+      </ul>
+      <p>
+        With a domain mapping of this page&rsquo;s host to CAD, selecting $19.99
+        should say CAD &mdash; before v1.5 the mapping was silently ignored for
+        every dollar except USD and ARS.
+      </p>
+    </div>
+
+    <div class="section">
       <h2>Product Catalog</h2>
       <div class="product">
         <div class="product-image">Product 1</div>

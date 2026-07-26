@@ -21,14 +21,14 @@ CurrencyMan now supports both Chrome and Firefox browsers. The codebase is unifi
 
 The following npm scripts are available for Firefox builds:
 
-- `npm run build:multi` - Builds the extension for both Chrome and Firefox
+- `npm run build` - Builds the extension for both Chrome and Firefox
 - `npm run build:firefox` - Builds the extension for Firefox only
 - `npm run watch:firefox` - Builds the Firefox extension and watches for changes
-- `npm run clean:multi` - Cleans both Chrome and Firefox dist directories
+- `npm run clean` - Removes all build output directories
 
 ### Build Output
 
-When you run `npm run build:firefox` or `npm run build:multi`, the Firefox extension will be built to:
+When you run `npm run build:firefox` or `npm run build`, the Firefox extension will be built to:
 
 - `dist-firefox/` - Contains all the extension files
 - `dist-firefox/currencyman-firefox.zip` - ZIP file ready for submission to Firefox Add-ons

@@ -1,62 +1,98 @@
 /**
- * Browser API polyfill to handle differences between Chrome and Firefox
- * 
- * This utility detects the current browser and provides a unified API
- * that works consistently across browsers.
+ * Unified promise-based extension API for Chrome and Firefox.
+ *
+ * Firefox's `browser` namespace is already promise-based, so it is used as-is.
+ * For Chrome a small facade is built over the callback forms, which every
+ * Manifest V3 version still accepts. The facade is a new object: the previous
+ * implementation spread `chrome` and then assigned to `api.storage.local`,
+ * which mutated the real `chrome` namespace in place.
  */
 
-const getBrowserAPI = () => {
-  // Check if we're in Firefox (browser namespace exists)
-  if (typeof browser !== 'undefined') {
-    return browser;
-  }
-  
-  // We're in Chrome or another browser that uses the chrome namespace
-  if (typeof chrome !== 'undefined') {
-    // Create a simple polyfill for the APIs we use
-    const api = { ...chrome };
-    
-    // Add Promise wrappers for callback-based APIs
-    if (chrome.storage && chrome.storage.local) {
-      const originalGet = chrome.storage.local.get;
-      api.storage = api.storage || {};
-      api.storage.local = api.storage.local || {};
-      api.storage.local.get = (keys) => new Promise((resolve) => {
-        originalGet.call(chrome.storage.local, keys, resolve);
-      });
-      
-      const originalSet = chrome.storage.local.set;
-      api.storage.local.set = (items) => new Promise((resolve) => {
-        originalSet.call(chrome.storage.local, items, resolve);
-      });
-    }
-    
-    // Add more API wrappers as needed for runtime, etc.
-    if (chrome.runtime) {
-      const originalSendMessage = chrome.runtime.sendMessage;
-      api.runtime = api.runtime || {};
-      api.runtime.sendMessage = (message) => new Promise((resolve) => {
-        originalSendMessage.call(chrome.runtime, message, resolve);
-      });
-    }
-    
-    return api;
-  }
-  
-  // Fallback for environments where neither chrome nor browser is available
-  console.warn('No browser API found. Using mock implementation.');
+/* global browser */
+
+function promisify(method, thisArg) {
+  return (...args) => new Promise((resolve, reject) => {
+    method.call(thisArg, ...args, result => {
+      const error = chrome.runtime.lastError;
+      if (error) {
+        reject(new Error(error.message));
+        return;
+      }
+      resolve(result);
+    });
+  });
+}
+
+function buildChromeFacade() {
+  const local = chrome.storage.local;
+
   return {
     storage: {
       local: {
-        get: () => Promise.resolve({}),
-        set: () => Promise.resolve()
-      }
+        get: promisify(local.get, local),
+        set: promisify(local.set, local),
+        remove: promisify(local.remove, local)
+      },
+      onChanged: chrome.storage.onChanged
     },
     runtime: {
-      sendMessage: () => Promise.resolve(),
-      onMessage: { addListener: () => {} }
-    }
+      sendMessage: promisify(chrome.runtime.sendMessage, chrome.runtime),
+      onMessage: chrome.runtime.onMessage,
+      onInstalled: chrome.runtime.onInstalled,
+      // Synchronous in both browsers. Wrapping these in promisify would append
+      // a callback argument that Chrome ignores and then return a promise that
+      // never settles.
+      getURL: chrome.runtime.getURL.bind(chrome.runtime),
+      getManifest: chrome.runtime.getManifest.bind(chrome.runtime),
+      openOptionsPage: chrome.runtime.openOptionsPage
+        ? promisify(chrome.runtime.openOptionsPage, chrome.runtime)
+        : undefined
+    },
+    tabs: chrome.tabs && {
+      query: promisify(chrome.tabs.query, chrome.tabs),
+      create: promisify(chrome.tabs.create, chrome.tabs)
+    },
+    // Querying a permission needs no manifest permission of its own. Used to
+    // tell a Firefox user that host access is still pending rather than showing
+    // them a generic network error.
+    permissions: chrome.permissions && {
+      contains: promisify(chrome.permissions.contains, chrome.permissions)
+    },
+    action: chrome.action
   };
-};
+}
+
+function getBrowserAPI() {
+  if (typeof browser !== 'undefined' && browser.storage) {
+    return browser;
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.storage) {
+    return buildChromeFacade();
+  }
+
+  // Outside an extension context (unit tests, plain page loads) fall back to a
+  // no-op implementation so imports do not throw.
+  const noop = () => Promise.resolve();
+  const noopEvent = { addListener: () => {}, removeListener: () => {} };
+
+  return {
+    storage: {
+      local: { get: () => Promise.resolve({}), set: noop, remove: noop },
+      onChanged: noopEvent
+    },
+    runtime: {
+      sendMessage: noop,
+      onMessage: noopEvent,
+      onInstalled: noopEvent,
+      getURL: path => path,
+      getManifest: () => ({ version: '0.0.0' }),
+      openOptionsPage: noop
+    },
+    tabs: { query: () => Promise.resolve([]), create: noop },
+    permissions: { contains: () => Promise.resolve(true) },
+    action: { setBadgeText: noop, setBadgeBackgroundColor: noop, setTitle: noop }
+  };
+}
 
 export default getBrowserAPI();
